@@ -23,7 +23,7 @@ npm install
 cp .env.example .env
 # Edit .env: DATABASE_URL, GOOGLE_GENERATIVE_AI_API_KEY, AUTH_SECRET
 
-# 3. Seed the database (requires local Postgres running)
+# 3. Seed the database (reads DATABASE_URL from .env)
 npm run seed
 
 # 4. Start dev server
@@ -44,7 +44,7 @@ curl -s -X POST -H "Content-Type: application/json" \
 
 - ✅ `npm run build` exits 0 (production build, dynamic routes: /chat, /mcp, /api/*, /login, /signup, /profile, /orders)
 - ✅ `npm test` — 29/29 guardrail tests pass
-- ✅ `tsc --noEmit` — 0 errors outside `src/lib/services/__tests__/` (75 pre-existing errors in that test file only)
+- ✅ `tsc --noEmit` — 0 TypeScript errors
 - ✅ MCP endpoint proven: 401 without token, initialize + tools/list (11 tools), tools/call success + `isError` paths; verified with MCP Inspector CLI and raw curl transcripts
 
 ## Available Scripts
@@ -114,8 +114,7 @@ Pricing: subtotal = Σ price×qty; delivery ₹25 (free ≥₹499); GST 5%; budg
 
 - `.env` not tracked; `.env.example` present
 - `.env.local` (Gemini key) is local-only
-- No commits or pushes made in this session — user handles release
 
 ## Tech Stack
 
-Next.js 15 App Router, TypeScript, Tailwind CSS, `@modelcontextprotocol/sdk` v1, `ai` v7 (Google provider), `pg` (raw Postgres client), vitest. Local Postgres via `PGPASSWORD=pass psql -h localhost -U twiggy -d twiggy_genie`.
+Next.js 15 App Router, TypeScript, Tailwind CSS, `@modelcontextprotocol/sdk` v1, `ai` v7 (Google provider), `pg` (raw Postgres client), vitest.

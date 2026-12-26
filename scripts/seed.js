@@ -1,14 +1,11 @@
 #!/usr/bin/env node
 'use strict';
 
-const { execSync } = require('child_process');
+const { Pool } = require('pg');
 const fs = require('fs');
 const path = require('path');
 
 const PROJECT_ROOT = '.';
-const DB_NAME = 'twiggy_genie';
-const DB_USER = 'twiggy';
-const DB_PASS = 'pass';
 
 // Read dataset files
 const restaurantsData = JSON.parse(
@@ -18,35 +15,54 @@ const dishesData = JSON.parse(
   fs.readFileSync(path.join(PROJECT_ROOT, 'dataset', 'dishes.json'), 'utf8')
 );
 
-// Generate restaurant INSERT statements
-let sql = '-- Restaurant seeding\n';
-for (const r of restaurantsData) {
-  const escapedName = r.name.replace(/'/g, "''");
-  const escapedDesc = r.description.replace(/'/g, "''");
-  sql += `INSERT INTO restaurants (id, name, city, cuisine, description, lat, lng, rating, open_hours, is_open, price_band) VALUES ('${r.id}', '${escapedName}', '${r.city}', '${r.cuisine}', '${escapedDesc}', ${r.lat}, ${r.lng}, ${r.rating}, '${r.open_hours}', ${r.is_open ? 'TRUE' : 'FALSE'}, ${r.price_band});\n`;
+// Connection: DATABASE_URL from env; fall back to local Postgres only if unset.
+// Never hardcode credentials in code.
+const connectionString =
+  process.env.DATABASE_URL ||
+  'postgresql://localhost:5432/twiggy_genie';
+
+const pool = new Pool({ connectionString });
+
+const escapeSql = (s) => String(s ?? '').replace(/'/g, "''");
+
+const restaurantValues = restaurantsData
+  .map(
+    (r) =>
+      `('${r.id}', '${escapeSql(r.name)}', '${escapeSql(r.city)}', '${escapeSql(r.cuisine)}', '${escapeSql(r.description)}', ${r.lat}, ${r.lng}, ${r.rating}, '${escapeSql(r.open_hours)}', ${r.is_open ? 'TRUE' : 'FALSE'}, ${r.price_band})`
+  )
+  .join(',\n');
+
+const dishValues = dishesData
+  .map(
+    (d) =>
+      `('${d.id}', '${escapeSql(d.restaurant_id)}', '${escapeSql(d.name)}', '${escapeSql(d.veg_type)}', ${d.jain_friendly ? 'TRUE' : 'FALSE'}, ${d.spice_level}, '{${d.allergens.map(escapeSql).join(',')}}', ${d.price}, ${d.prep_minutes}, ${d.rating})`
+  )
+  .join(',\n');
+
+const sql = `
+-- Restaurant seeding (idempotent)
+INSERT INTO restaurants (id, name, city, cuisine, description, lat, lng, rating, open_hours, is_open, price_band)
+VALUES ${restaurantValues}
+ON CONFLICT (id) DO NOTHING;
+
+-- Dish seeding (idempotent)
+INSERT INTO dishes (id, restaurant_id, name, veg_type, jain_friendly, spice_level, allergens, price, prep_minutes, rating)
+VALUES ${dishValues}
+ON CONFLICT (id) DO NOTHING;
+`;
+
+async function main() {
+  const client = await pool.connect();
+  try {
+    await client.query(sql);
+    console.log(`Seeded ${restaurantsData.length} restaurants and ${dishesData.length} dishes (idempotent).`);
+  } finally {
+    client.release();
+    await pool.end();
+  }
 }
 
-// Generate dish INSERT statements
-sql += '\n-- Dish seeding\n';
-for (const d of dishesData) {
-  const escapedName = d.name.replace(/'/g, "''");
-  sql += `INSERT INTO dishes (id, restaurant_id, name, veg_type, jain_friendly, spice_level, allergens, price, prep_minutes, rating) VALUES ('${d.id}', '${d.restaurant_id}', '${escapedName}', '${d.veg_type}', ${d.jain_friendly ? 'TRUE' : 'FALSE'}, ${d.spice_level}, '{${d.allergens.join(',')}}', ${d.price}, ${d.prep_minutes}, ${d.rating});\n`;
-}
-
-// Write SQL file
-const seedPath = path.join(PROJECT_ROOT, 'db', 'seed.sql');
-fs.writeFileSync(seedPath, sql);
-
-console.log(`Generated seed SQL with ${restaurantsData.length} restaurants and ${dishesData.length} dishes`);
-
-// Run the SQL against the database
-try {
-  execSync(
-    `PGPASSWORD=${DB_PASS} psql -U ${DB_USER} -d ${DB_NAME} -f ${seedPath}`,
-    { stdio: 'inherit' }
-  );
-  console.log('Database seeded successfully!');
-} catch (err) {
+main().catch((err) => {
   console.error('Error seeding database:', err.message);
   process.exit(1);
-}
+});

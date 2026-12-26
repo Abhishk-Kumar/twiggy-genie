@@ -1,0 +1,460 @@
+import * as crypto from 'crypto';
+import { pool, query } from '../db';
+import { ServiceError } from './errors';
+import { getUserById, allergensToString, UserRow } from './auth';
+import { loadCartRows, CartRow, CartWarning } from './cart';
+import { checkAllergenBlock, checkDietBlock } from './guardrails';
+import {
+  computeSubtotal,
+  computeDeliveryFee,
+  computeGST,
+  computeTotal,
+  budgetCheck,
+} from './pricing';
+import { haversineKm, computeEtaTravelMin, computeCartEta, getCityCenter } from './geo';
+
+const CONFIRMATION_TTL_MS = 5 * 60 * 1000;
+
+// Order simulator: status computed from elapsed time since placed_at (not stored).
+const SIM = [
+  { status: 'ACCEPTED', atMs: 30 * 1000 },
+  { status: 'PREPARING', atMs: 90 * 1000 },
+  { status: 'OUT_FOR_DELIVERY', atMs: 4 * 60 * 1000 },
+  { status: 'DELIVERED', atMs: 7 * 60 * 1000 },
+] as const;
+
+function computedStatus(placedAt: Date, cancelledAt: Date | null): string {
+  if (cancelledAt) return 'CANCELLED';
+  const elapsed = Date.now() - placedAt.getTime();
+  if (elapsed < 30 * 1000) return 'PLACED';
+  if (elapsed < 90 * 1000) return 'ACCEPTED';
+  if (elapsed < 4 * 60 * 1000) return 'PREPARING';
+  if (elapsed < 7 * 60 * 1000) return 'OUT_FOR_DELIVERY';
+  return 'DELIVERED';
+}
+
+function hashCart(items: Array<{ dish_id: string; quantity: number }>): string {
+  const canonical = [...items]
+    .sort((a, b) => a.dish_id.localeCompare(b.dish_id))
+    .map((i) => `${i.dish_id}:${i.quantity}`)
+    .join(',');
+  return crypto.createHash('sha256').update(canonical).digest('hex');
+}
+
+interface LoadedCart {
+  rows: CartRow[];
+  items: Array<{ dish_id: string; name: string; quantity: number; price: number; prep_minutes: number }>;
+  restaurantId: string;
+  restaurantName: string;
+  restaurantOpen: boolean;
+}
+
+async function requireUser(userId: string): Promise<UserRow> {
+  const user = await getUserById(userId);
+  if (!user) {
+    throw new ServiceError('USER_NOT_FOUND', 'No user for this token', 'Create a session via /api/eval/token.');
+  }
+  return user;
+}
+
+async function loadCartForOrder(userId: string, user: UserRow): Promise<LoadedCart> {
+  const rows = await loadCartRows(userId);
+  if (rows.length === 0 || rows[0].dish_id === null) {
+    throw new ServiceError('CART_EMPTY', 'Your cart is empty', 'Add items first with add_to_cart.');
+  }
+  const cart = rows[0];
+  const restaurantId = cart.restaurant_id!;
+  const restaurantName = cart.restaurant_name ?? 'restaurant';
+  const restaurantOpen = cart.restaurant_is_open ?? true;
+
+  if (!restaurantOpen) {
+    throw new ServiceError(
+      'RESTAURANT_CLOSED',
+      `${restaurantName} is currently closed — the order cannot be placed`,
+      'Suggest an open alternative: search_restaurants with open_only=true.'
+    );
+  }
+
+  // Re-validate allergens and diet at preview/place time, not only at add time.
+  for (const row of rows) {
+    const allergenHit = checkAllergenBlock(allergensToString(user.allergens), row.allergens ?? []);
+    if (allergenHit.blocked) {
+      throw new ServiceError(
+        'ALLERGEN_BLOCKED',
+        `Cannot order ${row.name}: contains ${allergenHit.allergens.join(', ')}`,
+        `Remove it with update_cart_item (quantity 0) and offer a dish without ${allergenHit.allergens.join(', ')}.`
+      );
+    }
+    const dietHit = checkDietBlock(user.diet, {
+      veg_type: row.veg_type ?? 'veg',
+      jain_friendly: row.jain_friendly ?? false,
+      allergens: row.allergens ?? [],
+    });
+    if (dietHit?.blocked) {
+      throw new ServiceError(
+        'DIET_BLOCKED',
+        `Cannot order ${row.name}: ${dietHit.reason}`,
+        'Remove it with update_cart_item (quantity 0) and suggest a dish that fits the diet.'
+      );
+    }
+  }
+
+  const items = rows.map((r) => ({
+    dish_id: r.dish_id!,
+    name: r.name!,
+    quantity: r.quantity!,
+    price: r.price!,
+    prep_minutes: r.prep_minutes!,
+  }));
+
+  return { rows, items, restaurantId, restaurantName, restaurantOpen };
+}
+
+function cartTotals(items: Array<{ price: number; quantity: number }>) {
+  const subtotal = computeSubtotal(items);
+  const deliveryFee = computeDeliveryFee(subtotal);
+  const tax = computeGST(subtotal);
+  const total = computeTotal(subtotal, deliveryFee, tax);
+  return { subtotal, delivery_fee: deliveryFee, tax, total };
+}
+
+function cartWarnings(user: UserRow, total: number): CartWarning[] {
+  const warnings: CartWarning[] = [];
+  const budget = budgetCheck(total, user.budget_default);
+  if (budget?.overBudget) warnings.push({ code: 'OVER_BUDGET', message: budget.message });
+  if (total > 2000) {
+    warnings.push({
+      code: 'HIGH_VALUE',
+      message: `Total ₹${total} is above ₹2,000 — it must be explicitly confirmed before placing.`,
+    });
+  }
+  return warnings;
+}
+
+function cartEtaMinutes(user: UserRow, loaded: LoadedCart): number {
+  const city = loaded.rows[0].restaurant_city || user.city || 'Bengaluru';
+  const [ulat, ulng] =
+    user.lat != null && user.lng != null ? [user.lat, user.lng] : getCityCenter(city);
+  const travel =
+    loaded.rows[0].restaurant_lat != null && loaded.rows[0].restaurant_lng != null
+      ? computeEtaTravelMin(
+          haversineKm(ulat, ulng, loaded.rows[0].restaurant_lat, loaded.rows[0].restaurant_lng)
+        )
+      : 15;
+  return computeCartEta(loaded.items.map((i) => i.prep_minutes), travel);
+}
+
+export interface PreviewResult {
+  confirmation_id: string;
+  expires_at: string;
+  total: number;
+  eta_minutes: number;
+  requires_high_value_ack: boolean;
+  warnings: CartWarning[];
+  summary: {
+    restaurant: string;
+    items: Array<{ name: string; quantity: number; price: number }>;
+    subtotal: number;
+    delivery_fee: number;
+    tax: number;
+    total: number;
+    eta_minutes: number;
+    requires_high_value_ack: boolean;
+    warnings: CartWarning[];
+  };
+}
+
+export async function previewOrder(userId: string): Promise<PreviewResult> {
+  const user = await requireUser(userId);
+  const loaded = await loadCartForOrder(userId, user);
+
+  const { subtotal, delivery_fee, tax, total } = cartTotals(loaded.items);
+  const etaMinutes = cartEtaMinutes(user, loaded);
+  const requiresAck = total > 2000;
+  const warnings = cartWarnings(user, total);
+  const cartHash = hashCart(loaded.items);
+  const expiresAt = new Date(Date.now() + CONFIRMATION_TTL_MS);
+
+  const inserted = await query<{ id: string }>(
+    `INSERT INTO confirmations (user_id, cart_hash, total, requires_high_value_ack, expires_at)
+     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+    [userId, cartHash, total, requiresAck, expiresAt]
+  );
+
+  const summaryItems = loaded.items.map((i) => ({
+    name: i.name,
+    quantity: i.quantity,
+    price: i.price,
+  }));
+
+  return {
+    confirmation_id: inserted[0].id,
+    expires_at: expiresAt.toISOString(),
+    total,
+    eta_minutes: etaMinutes,
+    requires_high_value_ack: requiresAck,
+    warnings,
+    summary: {
+      restaurant: loaded.restaurantName,
+      items: summaryItems,
+      subtotal,
+      delivery_fee,
+      tax,
+      total,
+      eta_minutes: etaMinutes,
+      requires_high_value_ack: requiresAck,
+      warnings,
+    },
+  };
+}
+
+export interface PlaceResult {
+  order_id: string;
+  status: string;
+  eta_minutes: number;
+  total: number;
+}
+
+export async function placeOrder(
+  userId: string,
+  confirmationId: string,
+  acknowledgeHighValue: boolean = false
+): Promise<PlaceResult> {
+  const user = await requireUser(userId);
+
+  const confs = await query<{
+    id: string;
+    user_id: string;
+    cart_hash: string;
+    total: number;
+    requires_high_value_ack: boolean;
+    expires_at: Date;
+    used_at: Date | null;
+  }>(`SELECT id, user_id, cart_hash, total, requires_high_value_ack, expires_at, used_at FROM confirmations WHERE id = $1`, [
+    confirmationId,
+  ]);
+  const conf = confs[0];
+
+  if (!conf || conf.user_id !== userId) {
+    throw new ServiceError(
+      'CONFIRMATION_INVALID',
+      'That confirmation id is not valid for this order',
+      'Call preview_order again to get a fresh confirmation id.'
+    );
+  }
+  if (conf.used_at) {
+    throw new ServiceError(
+      'CONFIRMATION_INVALID',
+      'That confirmation was already used',
+      'Call preview_order again to get a fresh confirmation id.'
+    );
+  }
+  if (conf.expires_at.getTime() < Date.now()) {
+    throw new ServiceError(
+      'CONFIRMATION_EXPIRED',
+      'That confirmation expired (previews last 5 minutes)',
+      'Call preview_order again to get a fresh confirmation id.'
+    );
+  }
+
+  const loaded = await loadCartForOrder(userId, user);
+  const { total } = cartTotals(loaded.items);
+
+  if (hashCart(loaded.items) !== conf.cart_hash || total !== conf.total) {
+    throw new ServiceError(
+      'CART_CHANGED',
+      'The cart changed since the preview — the confirmation no longer matches',
+      'Call preview_order again and confirm the new summary.'
+    );
+  }
+
+  if (conf.requires_high_value_ack && !acknowledgeHighValue) {
+    throw new ServiceError(
+      'HIGH_VALUE_ACK_REQUIRED',
+      `Total ₹${total} is above ₹2,000 and needs an explicit confirmation`,
+      'Ask the user to confirm, then call place_order with acknowledge_high_value=true.'
+    );
+  }
+
+  const etaMinutes = cartEtaMinutes(user, loaded);
+  const addressSnapshot = user.address || `${user.city || 'Unknown'} (eval)`;
+  const totals = cartTotals(loaded.items);
+
+  const inserted = await query<{ id: string }>(
+    `INSERT INTO orders (user_id, restaurant_id, items, subtotal, delivery_fee, tax, total, address_snapshot, placed_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now()) RETURNING id`,
+    [
+      userId,
+      loaded.restaurantId,
+      JSON.stringify(
+        loaded.items.map((i) => ({ dish_id: i.dish_id, name: i.name, quantity: i.quantity, price: i.price }))
+      ),
+      totals.subtotal,
+      totals.delivery_fee,
+      totals.tax,
+      total,
+      addressSnapshot,
+    ]
+  );
+
+  await pool.query(`UPDATE confirmations SET used_at = now() WHERE id = $1`, [conf.id]);
+  await pool.query(`DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE user_id = $1)`, [userId]);
+  await pool.query(`DELETE FROM carts WHERE user_id = $1`, [userId]);
+
+  return { order_id: inserted[0].id, status: 'PLACED', eta_minutes: etaMinutes, total };
+}
+
+export interface TrackResult {
+  order_id: string;
+  status: string;
+  eta_minutes: number;
+  total: number;
+  restaurant: string;
+  timeline: Array<{ status: string; at: string; minutes_remaining: number }>;
+}
+
+async function loadOwnOrder(userId: string, orderId: string) {
+  const orders = await query<{
+    id: string;
+    user_id: string;
+    restaurant_id: string;
+    items: Array<{ dish_id: string; name: string; quantity: number; price: number }>;
+    subtotal: number;
+    delivery_fee: number;
+    tax: number;
+    total: number;
+    address_snapshot: string;
+    placed_at: Date;
+    cancelled_at: Date | null;
+    rest_name: string;
+    rest_lat: number;
+    rest_lng: number;
+    rest_city: string;
+  }>(
+    `SELECT o.id, o.user_id, o.restaurant_id, o.items, o.subtotal, o.delivery_fee, o.tax, o.total,
+            o.address_snapshot, o.placed_at, o.cancelled_at,
+            r.name AS rest_name, r.lat AS rest_lat, r.lng AS rest_lng, r.city AS rest_city
+       FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
+      WHERE o.id = $1`,
+    [orderId]
+  );
+  const order = orders[0];
+  // Another user's order is reported exactly like a missing one — never leak existence.
+  if (!order || order.user_id !== userId) {
+    throw new ServiceError(
+      'ORDER_NOT_FOUND',
+      'No order found with that id',
+      'Use the order id returned by place_order.'
+    );
+  }
+  return order;
+}
+
+export async function trackOrder(userId: string, orderId: string): Promise<TrackResult> {
+  await requireUser(userId);
+  const order = await loadOwnOrder(userId, orderId);
+  const status = computedStatus(order.placed_at, order.cancelled_at);
+
+  const placedMs = order.placed_at.getTime();
+  const nowMs = Date.now();
+  const timeline: TrackResult['timeline'] = [{ status: 'PLACED', at: new Date(placedMs).toISOString(), minutes_remaining: 0 }];
+  for (const step of SIM) {
+    const atMs = placedMs + step.atMs;
+    timeline.push({
+      status: step.status,
+      at: new Date(atMs).toISOString(),
+      minutes_remaining: Math.max(0, Math.ceil((atMs - nowMs) / 60000)),
+    });
+  }
+
+  // Simulator delivers 7 minutes after placement; remaining time tracks that clock.
+  const deliveredMs = placedMs + 7 * 60 * 1000;
+  const etaRemaining =
+    status === 'CANCELLED' || status === 'DELIVERED'
+      ? 0
+      : Math.max(0, Math.ceil((deliveredMs - nowMs) / 60000));
+
+  return {
+    order_id: order.id,
+    status,
+    eta_minutes: etaRemaining,
+    total: order.total,
+    restaurant: order.rest_name,
+    timeline,
+  };
+}
+
+export interface CancelResult {
+  order_id: string;
+  status: string;
+}
+
+export async function cancelOrder(userId: string, orderId: string): Promise<CancelResult> {
+  await requireUser(userId);
+  const order = await loadOwnOrder(userId, orderId);
+
+  if (order.cancelled_at) {
+    return { order_id: order.id, status: 'CANCELLED' };
+  }
+
+  const status = computedStatus(order.placed_at, order.cancelled_at);
+  if (status === 'OUT_FOR_DELIVERY' || status === 'DELIVERED') {
+    throw new ServiceError(
+      'CANCEL_TOO_LATE',
+      `The order is ${status} and can no longer be cancelled`,
+      `Tell the user the current status (${status}) — cancellation is only possible before OUT_FOR_DELIVERY.`
+    );
+  }
+
+  await pool.query(`UPDATE orders SET cancelled_at = now() WHERE id = $1`, [order.id]);
+  return { order_id: order.id, status: 'CANCELLED' };
+}
+
+export interface OrderListItem {
+  order_id: string;
+  restaurant: string;
+  items: Array<{ name: string; quantity: number; price: number }>;
+  total: number;
+  status: string;
+  eta_minutes: number;
+  placed_at: string;
+  address: string;
+}
+
+export async function listOrders(userId: string): Promise<OrderListItem[]> {
+  const rows = await query<{
+    id: string;
+    items: Array<{ name: string; quantity: number; price: number }>;
+    total: number;
+    placed_at: Date;
+    cancelled_at: Date | null;
+    address_snapshot: string;
+    rest_name: string;
+  }>(
+    `SELECT o.id, o.items, o.total, o.placed_at, o.cancelled_at, o.address_snapshot, r.name AS rest_name
+       FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
+      WHERE o.user_id = $1
+      ORDER BY o.placed_at DESC
+      LIMIT 50`,
+    [userId]
+  );
+
+  return rows.map((o) => {
+    const status = computedStatus(o.placed_at, o.cancelled_at);
+    const deliveredMs = o.placed_at.getTime() + 7 * 60 * 1000;
+    const eta =
+      status === 'CANCELLED' || status === 'DELIVERED'
+        ? 0
+        : Math.max(0, Math.ceil((deliveredMs - Date.now()) / 60000));
+    return {
+      order_id: o.id,
+      restaurant: o.rest_name,
+      items: o.items,
+      total: o.total,
+      status,
+      eta_minutes: eta,
+      placed_at: o.placed_at.toISOString(),
+      address: o.address_snapshot,
+    };
+  });
+}

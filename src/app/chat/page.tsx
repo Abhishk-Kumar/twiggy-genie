@@ -1,0 +1,484 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DefaultChatTransport, type UIMessage } from "ai";
+import { useChat } from "@ai-sdk/react";
+import { fetchMe, getToken, clearToken, type Me } from "@/lib/auth-client";
+import { CartPanel, type CartView } from "@/components/chat/CartPanel";
+import { ToolChip, type RawToolPart } from "@/components/chat/ToolChip";
+import { ConfirmationCard } from "@/components/chat/ConfirmationCard";
+import { OrderTrackingCard } from "@/components/chat/OrderTrackingCard";
+import Link from "next/link";
+
+const SUGGESTIONS = [
+  "Spicy vegetarian under ₹300, no peanuts",
+  "Show me the menu for Dosa Junction",
+  "Add two paneer tikka to my cart",
+  "Where is my order?",
+];
+
+function isToolPart(part: unknown): part is RawToolPart {
+  return (
+    typeof part === "object" &&
+    part !== null &&
+    "type" in part &&
+    typeof (part as { type: unknown }).type === "string" &&
+    (part as { type: string }).type.startsWith("tool-")
+  );
+}
+
+function textOf(parts: unknown[]): string {
+  return parts
+    .filter((p): p is { type: "text"; text: string } => (p as { type?: string })?.type === "text")
+    .map((p) => p.text)
+    .join("");
+}
+
+function toolPartsOf(parts: unknown[]): RawToolPart[] {
+  return parts.filter(isToolPart);
+}
+
+export default function ChatPage() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+
+  useEffect(() => {
+    fetchMe().then((m) => {
+      setMe(m);
+      setAuthChecked(true);
+    });
+  }, []);
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center">
+        <p className="font-mono text-sm text-ink-faint pulse-soft">Loading Genie…</p>
+      </div>
+    );
+  }
+
+  if (!me) {
+    return (
+      <div className="min-h-[100dvh] flex flex-col items-center justify-center px-6 text-center">
+        <h1 className="font-display text-3xl sm:text-4xl">Twiggy Genie</h1>
+        <p className="mt-3 text-ink-soft max-w-sm">
+          Sign in to chat with Genie — allergies, diet and budget are enforced in code.
+        </p>
+        <div className="mt-6 flex gap-3">
+          <Link
+            href="/login"
+            className="px-5 py-2.5 rounded-md bg-green text-paper text-sm font-medium hover:bg-green-deep transition-colors active:translate-y-px"
+          >
+            Sign in
+          </Link>
+          <Link
+            href="/signup"
+            className="px-5 py-2.5 rounded-md border border-line-strong text-sm hover:bg-paper-deep transition-colors active:translate-y-px"
+          >
+            Create account
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return <ChatBody key={me.id} me={me} />;
+}
+
+function ChatBody({ me }: { me: Me }) {
+  const transport = useMemo(() => {
+    const token = getToken();
+    return new DefaultChatTransport({
+      api: "/api/chat",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  }, []);
+
+  const { messages, sendMessage, status, error, clearError } = useChat({
+    transport,
+    messages: [],
+  });
+
+  const [input, setInput] = useState("");
+  const [cartVersion, setCartVersion] = useState(0);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [placedConfirmIds, setPlacedConfirmIds] = useState<Set<string>>(new Set());
+  const [clickedConfirmIds, setClickedConfirmIds] = useState<Set<string>>(new Set());
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const streaming = status === "streaming" || status === "submitted";
+
+  // Bump cart whenever a mutating tool finishes or the reply completes.
+  const mutationSig = useMemo(() => {
+    const mutating = new Set(["add_to_cart", "update_cart_item", "clear_cart", "place_order"]);
+    let n = 0;
+    for (const m of messages) {
+      for (const p of toolPartsOf(m.parts)) {
+        if (mutating.has(p.type.slice(5)) && p.state === "output-available") n++;
+      }
+    }
+    return n;
+  }, [messages]);
+
+  useEffect(() => {
+    setCartVersion(mutationSig);
+  }, [mutationSig]);
+
+  // Track confirmations that were placed (in any message).
+  useEffect(() => {
+    const placed = new Set(placedConfirmIds);
+    let changed = false;
+    for (const m of messages) {
+      for (const p of toolPartsOf(m.parts)) {
+        if (p.type === "tool-place_order" && p.state === "output-available" && p.output?.ok !== false) {
+          const cid = (p.input as { confirmation_id?: string })?.confirmation_id;
+          if (cid && !placed.has(cid)) {
+            placed.add(cid);
+            changed = true;
+          }
+        }
+      }
+    }
+    if (changed) setPlacedConfirmIds(placed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, status]);
+
+  const send = useCallback(
+    async (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed || streaming) return;
+      setInput("");
+      clearError();
+      await sendMessage({ text: trimmed });
+    },
+    [sendMessage, streaming, clearError]
+  );
+
+  function confirmOrder(confirmationId: string) {
+    setClickedConfirmIds((s) => new Set(s).add(confirmationId));
+    send("Yes, place the order.");
+  }
+
+  const empty = messages.length === 0;
+
+  return (
+    <div className="min-h-[100dvh] flex flex-col">
+      <header className="sticky top-0 z-30 bg-paper/95 backdrop-blur-sm border-b border-line">
+        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center gap-4">
+          <Link href="/" className="font-display text-xl leading-none">
+            Twiggy <span className="text-marigold">Genie</span>
+          </Link>
+          <nav className="ml-auto flex items-center gap-3 sm:gap-4 text-sm">
+            <Link href="/chat" className="text-green font-medium">
+              Chat
+            </Link>
+            <Link href="/orders" className="text-ink-soft hover:text-ink transition-colors">
+              Orders
+            </Link>
+            <Link href="/profile" className="text-ink-soft hover:text-ink transition-colors">
+              Profile
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                clearToken();
+                window.location.href = "/";
+              }}
+              className="text-ink-faint hover:text-ink transition-colors"
+            >
+              Sign out
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      <div className="flex-1 w-full max-w-6xl mx-auto px-4 flex gap-6 items-stretch">
+        {/* Chat column */}
+        <main className="flex-1 min-w-0 flex flex-col" aria-label="Chat with Genie">
+          <div
+            ref={scrollRef}
+            className="flex-1 overflow-y-auto py-6 space-y-4"
+            aria-live="polite"
+          >
+            {empty && (
+              <div className="pt-8 sm:pt-16 max-w-xl">
+                <p className="font-mono text-xs uppercase tracking-widest text-marigold-deep">
+                  with {me.email ?? "you"}
+                  {me.diet === "veg" ? " · veg" : ` · ${me.diet}`}
+                  {me.allergens.length > 0 ? ` · no ${me.allergens.join(", ")}` : ""}
+                  {me.budget_default ? ` · ₹${me.budget_default} budget` : ""}
+                </p>
+                <h1 className="mt-2 font-display text-3xl sm:text-4xl leading-tight">
+                  What are we eating?
+                </h1>
+                <p className="mt-3 text-ink-soft">
+                  Genie searches, checks allergens and budget, and only orders after you confirm
+                  the preview.
+                </p>
+                <div className="mt-6 flex flex-wrap gap-2">
+                  {SUGGESTIONS.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => send(s)}
+                      className="chip-in px-3.5 py-2 rounded-full border border-line-strong bg-paper-card text-sm text-ink-soft hover:border-green hover:text-green transition-colors active:translate-y-px"
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {messages.map((m) => (
+              <MessageBubble
+                key={m.id}
+                message={m}
+                placedConfirmIds={placedConfirmIds}
+                clickedConfirmIds={clickedConfirmIds}
+                onConfirm={confirmOrder}
+                onEditCart={() => {
+                  setSheetOpen(true);
+                  inputRef.current?.focus();
+                }}
+                address={me.address}
+                streaming={streaming && m === messages[messages.length - 1]}
+              />
+            ))}
+
+            {streaming && messages[messages.length - 1]?.role === "user" && (
+              <div className="flex gap-1.5 pl-1" aria-label="Genie is thinking">
+                {[0, 1, 2].map((i) => (
+                  <span
+                    key={i}
+                    className="w-1.5 h-1.5 rounded-full bg-marigold pulse-soft"
+                    style={{ animationDelay: `${i * 0.18}s` }}
+                  />
+                ))}
+              </div>
+            )}
+
+            {error && (
+              <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger max-w-[440px]">
+                {error.message}{" "}
+                <button type="button" className="underline" onClick={() => clearError()}>
+                  dismiss
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Composer */}
+          <div className="sticky bottom-0 py-4 bg-gradient-to-t from-paper via-paper to-transparent">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                send(input);
+              }}
+              className="flex items-end gap-2 rounded-xl border border-line-strong bg-paper-card p-2 shadow-[0_2px_12px_rgba(28,27,22,0.06)]"
+            >
+              <textarea
+                ref={inputRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    send(input);
+                  }
+                }}
+                rows={1}
+                placeholder="Ask Genie — dish, craving, budget…"
+                aria-label="Message Genie"
+                className="flex-1 resize-none bg-transparent px-2 py-1.5 text-sm leading-relaxed outline-none max-h-32 placeholder:text-ink-faint"
+              />
+              <button
+                type="submit"
+                disabled={streaming || !input.trim()}
+                aria-label="Send message"
+                className="shrink-0 w-9 h-9 rounded-lg bg-green text-paper flex items-center justify-center hover:bg-green-deep transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:translate-y-px"
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+                  <path
+                    d="M2 8h11M9 4l4 4-4 4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            </form>
+            <p className="mt-1.5 text-center font-mono text-[10px] text-ink-faint">
+              Genie never orders without your confirmation · Enter to send, Shift+Enter for newline
+            </p>
+          </div>
+        </main>
+
+        {/* Cart column (desktop) */}
+        <aside className="hidden lg:flex w-[330px] shrink-0 flex-col py-6" aria-label="Cart">
+          <div className="sticky top-20 flex-1 min-h-0 flex flex-col">
+            <CartPanel
+              version={cartVersion}
+              budget={me.budget_default}
+              onCheckout={() => send("Preview my order, please.")}
+            />
+          </div>
+        </aside>
+      </div>
+
+      {/* Mobile cart: floating button + bottom sheet */}
+      <button
+        type="button"
+        onClick={() => setSheetOpen(true)}
+        className="lg:hidden fixed bottom-24 right-4 z-40 h-12 px-4 rounded-full bg-marigold text-ink font-medium text-sm shadow-lg flex items-center gap-2 active:translate-y-px"
+        aria-label="Open cart"
+      >
+        Cart
+      </button>
+      {sheetOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cart"
+        >
+          <button
+            type="button"
+            className="absolute inset-0 bg-ink/40"
+            aria-label="Close cart"
+            onClick={() => setSheetOpen(false)}
+          />
+          <div className="relative bg-paper border-t border-line-strong p-4 max-h-[80dvh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-3">
+              <span className="font-mono text-xs uppercase tracking-widest text-ink-faint">Cart</span>
+              <button
+                type="button"
+                onClick={() => setSheetOpen(false)}
+                className="text-sm text-ink-soft hover:text-ink"
+              >
+                Close
+              </button>
+            </div>
+            <CartPanel
+              version={cartVersion}
+              budget={me.budget_default}
+              onCheckout={() => {
+                setSheetOpen(false);
+                send("Preview my order, please.");
+              }}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MessageBubble({
+  message,
+  placedConfirmIds,
+  clickedConfirmIds,
+  onConfirm,
+  onEditCart,
+  address,
+  streaming,
+}: {
+  message: UIMessage;
+  placedConfirmIds: Set<string>;
+  clickedConfirmIds: Set<string>;
+  onConfirm: (confirmationId: string) => void;
+  onEditCart: () => void;
+  address: string | null;
+  streaming: boolean;
+}) {
+  const isUser = message.role === "user";
+  const tools = toolPartsOf(message.parts);
+  const text = textOf(message.parts);
+  const isLast = true;
+
+  if (isUser) {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[80%] rounded-xl rounded-br-sm bg-green text-paper px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">
+          {text}
+        </div>
+      </div>
+    );
+  }
+
+  // Did this reply place an order? (for tracking card state)
+  const placedHere = tools.some(
+    (p) => p.type === "tool-place_order" && p.state === "output-available" && p.output?.ok !== false
+  );
+
+  return (
+    <div className="max-w-[88%] sm:max-w-[720px] space-y-2.5">
+      {tools.map((part) => {
+        const name = part.type.slice(5);
+
+        if (name === "preview_order" && part.state === "output-available" && part.output) {
+          const cid = (part.output.confirmation_id as string) ?? "";
+          const placed = placedConfirmIds.has(cid);
+          const clicked = clickedConfirmIds.has(cid);
+          return (
+            <div key={part.toolCallId} className="space-y-2.5">
+              <ToolChip part={part} />
+              <ConfirmationCard
+                output={part.output as never}
+                address={address}
+                placed={placed}
+                onConfirm={() => onConfirm(cid)}
+                onEditCart={onEditCart}
+              />
+              {clicked && !placed && (
+                <p className="text-xs text-ink-faint">Placing your order…</p>
+              )}
+            </div>
+          );
+        }
+
+        if (
+          name === "place_order" &&
+          part.state === "output-available" &&
+          part.output &&
+          part.output.ok !== false
+        ) {
+          const orderId = part.output.order_id as string;
+          const input = part.input as { confirmation_id?: string };
+          const cid = input.confirmation_id ?? "";
+          if (placedConfirmIds.has(cid) || placedHere) {
+            return (
+              <div key={part.toolCallId} className="space-y-2.5">
+                <ToolChip part={part} />
+                <OrderTrackingCard orderId={orderId} />
+              </div>
+            );
+          }
+        }
+
+        return <ToolChip key={part.toolCallId} part={part} />;
+      })}
+
+      {text && (
+        <div
+          className={`text-sm leading-relaxed whitespace-pre-wrap text-ink ${
+            streaming ? "stream-caret" : ""
+          }`}
+        >
+          {text}
+        </div>
+      )}
+      {!text && tools.length === 0 && isLast && streaming && (
+        <span className="text-sm text-ink-faint pulse-soft">…</span>
+      )}
+    </div>
+  );
+}

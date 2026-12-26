@@ -1,26 +1,105 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  /* Warm paper / deep green / marigold — per 06-GENIE-AGENT-AND-UI.md */
+  --color-paper: #faf6ee;
+  --color-paper-deep: #f2ecdf;
+  --color-paper-card: #fffdf8;
+  --color-ink: #1c1b16;
+  --color-ink-soft: #57544b;
+  --color-ink-faint: #8a8577;
+  --color-line: #e5ddcc;
+  --color-line-strong: #d3c9b2;
+
+  --color-green: #1d4d38;
+  --color-green-deep: #143627;
+  --color-green-soft: #e3ede6;
+
+  --color-marigold: #d98a1f;
+  --color-marigold-deep: #b06f12;
+  --color-marigold-soft: #f7e9cd;
+
+  --color-danger: #a63d2f;
+  --color-danger-soft: #f6e3df;
+
+  --color-veg: #2f7d32;
+  --color-nonveg: #b3372c;
+
+  --font-display: var(--font-newsreader), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-geist), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", monospace;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--color-marigold-soft);
+  color: var(--color-ink);
+}
+
+/* Visible keyboard focus everywhere */
+:focus-visible {
+  outline: 2px solid var(--color-green);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* Streaming caret for assistant replies */
+@keyframes genie-blink {
+  0%, 45% { opacity: 1; }
+  50%, 95% { opacity: 0; }
+  100% { opacity: 1; }
+}
+.stream-caret::after {
+  content: "";
+  display: inline-block;
+  width: 0.5ch;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--color-marigold);
+  animation: genie-blink 1s steps(1) infinite;
+}
+
+@keyframes chip-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.chip-in {
+  animation: chip-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.pulse-soft {
+  animation: pulse-soft 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .stream-caret::after { animation: none; }
+  .chip-in { animation: none; }
+  .pulse-soft { animation: none; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Thin scrollbars that fit the paper palette */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
 }

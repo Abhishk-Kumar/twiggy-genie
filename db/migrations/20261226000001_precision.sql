@@ -1,0 +1,11 @@
+-- Precision fixes: coordinates need decimal degrees, ratings need one decimal place.
+-- Run with: psql -d twiggy_genie -f db/migrations/20261226000001_precision.sql
+
+ALTER TABLE users ALTER COLUMN lat TYPE DOUBLE PRECISION USING lat::DOUBLE PRECISION;
+ALTER TABLE users ALTER COLUMN lng TYPE DOUBLE PRECISION USING lng::DOUBLE PRECISION;
+
+ALTER TABLE restaurants ALTER COLUMN lat TYPE DOUBLE PRECISION USING lat::DOUBLE PRECISION;
+ALTER TABLE restaurants ALTER COLUMN lng TYPE DOUBLE PRECISION USING lng::DOUBLE PRECISION;
+ALTER TABLE restaurants ALTER COLUMN rating TYPE NUMERIC(2,1) USING rating::NUMERIC(2,1);
+
+ALTER TABLE dishes ALTER COLUMN rating TYPE NUMERIC(2,1) USING rating::NUMERIC(2,1);

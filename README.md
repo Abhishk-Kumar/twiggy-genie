@@ -117,4 +117,4 @@ Pricing: subtotal = Σ price×qty; delivery ₹25 (free ≥₹499); GST 5%; budg
 
 ## Tech Stack
 
-Next.js 15 App Router, TypeScript, Tailwind CSS, `@modelcontextprotocol/sdk` v1, `ai` v7 (Google provider), `pg` (raw Postgres client), vitest.
+Next.js 16.5.3 App Router, TypeScript, Tailwind CSS, `@modelcontextprotocol/sdk` v1, `ai` v7 (Google provider), `pg` (raw Postgres client), vitest.

@@ -17,11 +17,8 @@ export async function query<T = Record<string, unknown>>(
   text: string,
   params: unknown[] = []
 ): Promise<T[]> {
-  // @neondatabase/serverless supports both tagged template literals and
-  // an options object form: sql({ text, params }). Use the object form
-  // for dynamic queries with parameterized values.
-  const result = await (sql as unknown as {
-    (options: { text: string; params: unknown[] }): Promise<unknown[]>;
-  })({ text, params });
+  // @neondatabase/serverless supports tagged template literals and
+  // sql.query(text, params) for parameterized queries.
+  const result = await sql.query(text, params);
   return result as T[];
 }

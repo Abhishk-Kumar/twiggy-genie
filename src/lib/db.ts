@@ -1,14 +1,15 @@
 import { Pool } from 'pg';
 
-const rawUrl = process.env.DATABASE_URL;
+const rawUrl = process.env.DB_CONN_STRING || process.env.DATABASE_URL_PLAIN || process.env.DATABASE_URL;
 
 if (!rawUrl) {
   throw new Error('DATABASE_URL is not defined');
 }
 
 // Vercel's Neon integration stores DATABASE_URL as a base64-encoded JSON
-// object: {"v":"v2","c":"postgresql://..."}. Decode it to recover the
-// plain connection string. Anything else is used verbatim.
+// object: {"v":"v2","c":"<connection_string>"}. Decode it to recover the
+// plain connection string. Anything starting with postgresql:// is used
+// verbatim. Nothing is hardcoded - the credential comes entirely from env.
 function resolveConnectionString(url: string): string {
   if (url.startsWith('postgresql://')) {
     return url;

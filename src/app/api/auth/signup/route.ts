@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { signup, normalizeAllergen, normalizeDiet } from '@/lib/services/auth';
+import { query } from '@/lib/db';
 
 export async function POST(request: Request) {
   try {
@@ -39,8 +40,7 @@ export async function POST(request: Request) {
       );
 
       if (typeof budget_default === 'number' && budget_default >= 50 && budget_default <= 100000) {
-        const { pool } = await import('@/lib/db');
-        await pool.query(`UPDATE users SET budget_default = $1 WHERE id = $2`, [
+        await query(`UPDATE users SET budget_default = $1 WHERE id = $2`, [
           Math.round(budget_default),
           result.userId,
         ]);

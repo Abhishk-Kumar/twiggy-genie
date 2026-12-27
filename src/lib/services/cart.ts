@@ -1,4 +1,4 @@
-import { pool, query } from '../db';
+import { query } from '../db';
 import { ServiceError } from './errors';
 import {
   allergensToString,
@@ -276,12 +276,12 @@ export async function addToCart(userId: string, dishId: string, quantity: number
 
   if (!cartId) {
     cartId = uuidv4();
-    await pool.query(
+    await query(
       `INSERT INTO carts (id, user_id, restaurant_id) VALUES ($1, $2, $3)`,
       [cartId, userId, dish.restaurant_id]
     );
   } else if (!currentRestaurantId) {
-    await pool.query(`UPDATE carts SET restaurant_id = $1, updated_at = now() WHERE id = $2`, [
+    await query(`UPDATE carts SET restaurant_id = $1, updated_at = now() WHERE id = $2`, [
       dish.restaurant_id,
       cartId,
     ]);
@@ -301,19 +301,19 @@ export async function addToCart(userId: string, dishId: string, quantity: number
   }
 
   if (existing.length > 0) {
-    await pool.query(`UPDATE cart_items SET quantity = quantity + $1 WHERE cart_id = $2 AND dish_id = $3`, [
+    await query(`UPDATE cart_items SET quantity = quantity + $1 WHERE cart_id = $2 AND dish_id = $3`, [
       quantity,
       cartId,
       dishId,
     ]);
   } else {
-    await pool.query(`INSERT INTO cart_items (cart_id, dish_id, quantity) VALUES ($1, $2, $3)`, [
+    await query(`INSERT INTO cart_items (cart_id, dish_id, quantity) VALUES ($1, $2, $3)`, [
       cartId,
       dishId,
       quantity,
     ]);
   }
-  await pool.query(`UPDATE carts SET updated_at = now() WHERE id = $1`, [cartId]);
+  await query(`UPDATE carts SET updated_at = now() WHERE id = $1`, [cartId]);
 
   return viewCart(userId);
 }
@@ -345,15 +345,15 @@ export async function updateCartItem(userId: string, dishId: string, quantity: n
   }
 
   if (quantity === 0) {
-    await pool.query(`DELETE FROM cart_items WHERE cart_id = $1 AND dish_id = $2`, [cartId, dishId]);
+    await query(`DELETE FROM cart_items WHERE cart_id = $1 AND dish_id = $2`, [cartId, dishId]);
   } else {
-    await pool.query(`UPDATE cart_items SET quantity = $1 WHERE cart_id = $2 AND dish_id = $3`, [
+    await query(`UPDATE cart_items SET quantity = $1 WHERE cart_id = $2 AND dish_id = $3`, [
       quantity,
       cartId,
       dishId,
     ]);
   }
-  await pool.query(`UPDATE carts SET updated_at = now() WHERE id = $1`, [cartId]);
+  await query(`UPDATE carts SET updated_at = now() WHERE id = $1`, [cartId]);
 
   return viewCart(userId);
 }
@@ -362,8 +362,8 @@ export async function clearCart(userId: string): Promise<CartView> {
   await requireUser(userId);
   const carts = await query<{ id: string }>(`SELECT id FROM carts WHERE user_id = $1`, [userId]);
   if (carts.length > 0) {
-    await pool.query(`DELETE FROM cart_items WHERE cart_id = $1`, [carts[0].id]);
-    await pool.query(`DELETE FROM carts WHERE id = $1`, [carts[0].id]);
+    await query(`DELETE FROM cart_items WHERE cart_id = $1`, [carts[0].id]);
+    await query(`DELETE FROM carts WHERE id = $1`, [carts[0].id]);
   }
   return { ...EMPTY_CART };
 }

@@ -1,5 +1,5 @@
 import * as crypto from 'crypto';
-import { pool, query } from '../db';
+import { query } from '../db';
 import { ServiceError } from './errors';
 import { getUserById, allergensToString, UserRow } from './auth';
 import { loadCartRows, CartRow, CartWarning } from './cart';
@@ -308,9 +308,9 @@ export async function placeOrder(
     ]
   );
 
-  await pool.query(`UPDATE confirmations SET used_at = now() WHERE id = $1`, [conf.id]);
-  await pool.query(`DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE user_id = $1)`, [userId]);
-  await pool.query(`DELETE FROM carts WHERE user_id = $1`, [userId]);
+  await query(`UPDATE confirmations SET used_at = now() WHERE id = $1`, [conf.id]);
+  await query(`DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE user_id = $1)`, [userId]);
+  await query(`DELETE FROM carts WHERE user_id = $1`, [userId]);
 
   return { order_id: inserted[0].id, status: 'PLACED', eta_minutes: etaMinutes, total };
 }
@@ -417,7 +417,7 @@ export async function cancelOrder(userId: string, orderId: string): Promise<Canc
     );
   }
 
-  await pool.query(`UPDATE orders SET cancelled_at = now() WHERE id = $1`, [order.id]);
+  await query(`UPDATE orders SET cancelled_at = now() WHERE id = $1`, [order.id]);
   return { order_id: order.id, status: 'CANCELLED' };
 }
 

@@ -1,5 +1,5 @@
 import * as crypto from 'crypto';
-import { pool, query } from '../db';
+import { query } from '../db';
 
 // Simple UUID v4 generator
 function uuidv4(): string {
@@ -83,7 +83,7 @@ export interface UserRow {
 // Store sha256(token); the raw token is only ever returned to the caller.
 async function issueToken(userId: string): Promise<string> {
   const token = `tgy_${uuidv4()}`;
-  await pool.query(
+  await query(
     `INSERT INTO api_tokens (id, user_id, token_hash, prefix) VALUES ($1, $2, $3, 'tgy_')`,
     [uuidv4(), userId, sha256b64(token)]
   );
@@ -132,7 +132,7 @@ export async function signup(
   const passwordHash = hashPassword(password);
   const userId = uuidv4();
 
-  await pool.query(
+  await query(
     `INSERT INTO users (id, email, password_hash, diet, allergens, city, address, is_eval, budget_default)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [userId, email, passwordHash, normalizedDiet, allergens, city, address, false, 500]

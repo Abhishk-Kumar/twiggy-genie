@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireUser, unauthorized } from '@/lib/api-auth';
-import { pool, query } from '@/lib/db';
+import { query } from '@/lib/db';
 import { normalizeDiet, normalizeAllergen, allergensToString } from '@/lib/services/auth';
 
 export const runtime = 'nodejs';
@@ -94,7 +94,7 @@ export async function PATCH(request: Request) {
   }
 
   values.push(user.id);
-  await pool.query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${values.length}`, values);
+  await query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${values.length}`, values);
 
   const rows = await query<{
     diet: string;

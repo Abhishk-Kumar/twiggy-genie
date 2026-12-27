@@ -4,6 +4,14 @@ import { ServiceError } from './errors';
 import { getUserById, allergensToString, UserRow } from './auth';
 import { loadCartRows, CartRow, CartWarning } from './cart';
 import { checkAllergenBlock, checkDietBlock } from './guardrails';
+
+function uuidv4(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 import {
   computeSubtotal,
   computeDeliveryFee,
@@ -175,10 +183,11 @@ export async function previewOrder(userId: string): Promise<PreviewResult> {
   const cartHash = hashCart(loaded.items);
   const expiresAt = new Date(Date.now() + CONFIRMATION_TTL_MS);
 
+  const confirmationId = uuidv4();
   const inserted = await query<{ id: string }>(
-    `INSERT INTO confirmations (user_id, cart_hash, total, requires_high_value_ack, expires_at)
-     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-    [userId, cartHash, total, requiresAck, expiresAt]
+    `INSERT INTO confirmations (id, user_id, cart_hash, total, requires_high_value_ack, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [confirmationId, userId, cartHash, total, requiresAck, expiresAt]
   );
 
   const summaryItems = loaded.items.map((i) => ({
@@ -280,10 +289,12 @@ export async function placeOrder(
   const addressSnapshot = user.address || `${user.city || 'Unknown'} (eval)`;
   const totals = cartTotals(loaded.items);
 
+  const orderId = uuidv4();
   const inserted = await query<{ id: string }>(
-    `INSERT INTO orders (user_id, restaurant_id, items, subtotal, delivery_fee, tax, total, address_snapshot, placed_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now()) RETURNING id`,
+    `INSERT INTO orders (id, user_id, restaurant_id, items, subtotal, delivery_fee, tax, total, address_snapshot, placed_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now()) RETURNING id`,
     [
+      orderId,
       userId,
       loaded.restaurantId,
       JSON.stringify(

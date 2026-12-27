@@ -129,7 +129,7 @@ export default function LandingPage() {
 {`{
   "mcpServers": {
     "twiggy": {
-      "url": "http://localhost:3000/mcp",
+      "url": "https://twiggy-genie-beta-eight.vercel.app/mcp",
       "headers": { "Authorization": "Bearer tgy_…" }
     }
   }

@@ -84,8 +84,8 @@ export interface UserRow {
 async function issueToken(userId: string): Promise<string> {
   const token = `tgy_${uuidv4()}`;
   await pool.query(
-    `INSERT INTO api_tokens (user_id, token_hash, prefix) VALUES ($1, $2, 'tgy_')`,
-    [userId, sha256b64(token)]
+    `INSERT INTO api_tokens (id, user_id, token_hash, prefix) VALUES ($1, $2, $3, 'tgy_')`,
+    [uuidv4(), userId, sha256b64(token)]
   );
   return token;
 }
@@ -135,7 +135,7 @@ export async function signup(
   await pool.query(
     `INSERT INTO users (id, email, password_hash, diet, allergens, city, address, is_eval, budget_default)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [userId, email, passwordHash, normalizedDiet, allergens.join(','), city, address, false, 500]
+    [userId, email, passwordHash, normalizedDiet, allergens, city, address, false, 500]
   );
 
   const token = await issueToken(userId);

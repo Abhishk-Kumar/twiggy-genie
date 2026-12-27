@@ -6,6 +6,14 @@ import {
   UserRow,
 } from './auth';
 import { checkAllergenBlock, checkDietBlock } from './guardrails';
+
+function uuidv4(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 import {
   computeSubtotal,
   computeDeliveryFee,
@@ -267,11 +275,11 @@ export async function addToCart(userId: string, dishId: string, quantity: number
   }
 
   if (!cartId) {
-    const inserted = await query<{ id: string }>(
-      `INSERT INTO carts (user_id, restaurant_id) VALUES ($1, $2) RETURNING id`,
-      [userId, dish.restaurant_id]
+    cartId = uuidv4();
+    await pool.query(
+      `INSERT INTO carts (id, user_id, restaurant_id) VALUES ($1, $2, $3)`,
+      [cartId, userId, dish.restaurant_id]
     );
-    cartId = inserted[0].id;
   } else if (!currentRestaurantId) {
     await pool.query(`UPDATE carts SET restaurant_id = $1, updated_at = now() WHERE id = $2`, [
       dish.restaurant_id,

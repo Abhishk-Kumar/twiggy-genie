@@ -41,8 +41,6 @@ export async function query<T = Record<string, unknown>>(
   text: string,
   params: unknown[] = []
 ): Promise<T[]> {
-  const result = await (sql as unknown as {
-    (options: { text: string; params: unknown[] }): Promise<unknown[]>;
-  })({ text, params });
+  const result = await sql.query(text, params);
   return result as T[];
 }

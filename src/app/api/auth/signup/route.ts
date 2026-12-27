@@ -66,6 +66,13 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error('Signup error:', error);
     const msg = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: 'Internal server error', detail: msg }, { status: 500 });
+    let dbInfo = '';
+    try {
+      const u = new URL(process.env.DATABASE_URL || '');
+      dbInfo = ` | DB_URL_defined=${!!process.env.DATABASE_URL} | DB_URL_host=${u.hostname}`;
+    } catch {
+      dbInfo = ` | DB_URL_defined=${!!process.env.DATABASE_URL} | DB_URL_unparseable`;
+    }
+    return NextResponse.json({ error: 'Internal server error', detail: msg + dbInfo }, { status: 500 });
   }
 }

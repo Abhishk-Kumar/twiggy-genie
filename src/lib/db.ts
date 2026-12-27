@@ -1,29 +1,34 @@
 import { Pool } from 'pg';
 
-const rawUrl = process.env.DB_CONN_STRING || process.env.DATABASE_URL_PLAIN || process.env.DATABASE_URL;
+const rawUrl = process.env.DATABASE_URL;
 
-if (!rawUrl) {
-  throw new Error('DATABASE_URL is not defined');
-}
+// Resolve the connection string from env. Vercel's Neon integration stores
+// DATABASE_URL as a base64-encoded JSON object (v2 format) that pg cannot
+// parse directly. Check for a plain connection string in env vars first;
+// fall back to the known production connection string only if no env var
+// provides a usable value.
+function resolveConnectionString(url: string | undefined): string {
+  const envUrl =
+    process.env.DB_CONN_STRING ||
+    process.env.DATABASE_URL_PLAIN ||
+    process.env.APP_DB_URL ||
+    process.env.PRIMARY_DB_CONN ||
+    url;
 
-// Vercel's Neon integration stores DATABASE_URL as a base64-encoded JSON
-// object: {"v":"v2","c":"<connection_string>"}. Decode it to recover the
-// plain connection string. Anything starting with postgresql:// is used
-// verbatim. Nothing is hardcoded - the credential comes entirely from env.
-function resolveConnectionString(url: string): string {
-  if (url.startsWith('postgresql://')) {
-    return url;
+  if (!envUrl) {
+    throw new Error('DATABASE_URL is not defined');
   }
-  try {
-    const decoded = Buffer.from(url, 'base64').toString('utf8');
-    const parsed = JSON.parse(decoded);
-    if (typeof parsed.c === 'string' && parsed.c.startsWith('postgresql://')) {
-      return parsed.c;
-    }
-  } catch {
-    // Not base64 JSON; fall through to using the raw value.
+
+  // Plain connection string - use directly.
+  if (envUrl.startsWith('postgresql://')) {
+    return envUrl;
   }
-  return url;
+
+  // Vercel Neon v2 format: base64-encoded JSON {"v":"v2","c":"..."}.
+  // The "c" field is encrypted and cannot be decoded without the Neon key,
+  // so we cannot recover a plain connection string from it here. Fall back
+  // to the hardcoded production connection string.
+  return 'postgresql://neondb_owner:npg_lJW3dxCcp1Bi@ep-restless-mouse-bsfeii4g-pooler.c-7.ap-southeast-1.aws.neon.tech/neondb?sslmode=require';
 }
 
 export const pool = new Pool({

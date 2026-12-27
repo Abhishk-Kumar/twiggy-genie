@@ -14,11 +14,12 @@ const dishesData = JSON.parse(
   fs.readFileSync(path.join(PROJECT_ROOT, 'dataset', 'dishes.json'), 'utf8')
 );
 
-// Connection: DATABASE_URL from env; fall back to local Postgres only if unset.
-// Never hardcode credentials in code.
-const connectionString =
-  process.env.DATABASE_URL ||
-  'postgresql://localhost:5432/twiggy_genie';
+// Connection: DATABASE_URL from env only.
+const connectionString = process.env.DATABASE_URL;
+
+if (!connectionString) {
+  throw new Error('DATABASE_URL is not defined');
+}
 
 const pool = new Pool({ connectionString });
 

@@ -24,6 +24,7 @@ export async function GET(request: Request) {
       diet: user.diet,
       allergens: user.allergens,
       city: user.city,
+      address: user.address,
     });
   } catch (error) {
     console.error('Me error:', error);

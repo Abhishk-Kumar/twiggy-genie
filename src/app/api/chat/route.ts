@@ -44,14 +44,23 @@ export async function POST(request: Request) {
 
   const system = await buildSystemPrompt(user);
 
-  const result = streamText({
-    model: google('gemini-3.5-flash-lite'),
-    system,
-    messages: await convertToModelMessages(messages),
-    tools: buildAgentTools(user),
-    stopWhen: isStepCount(12),
-    temperature: 0.3,
-  });
+  let result;
+  try {
+    result = streamText({
+      model: google('gemini-3.5-flash-lite'),
+      system,
+      messages: await convertToModelMessages(messages),
+      tools: buildAgentTools(user),
+      stopWhen: isStepCount(12),
+      temperature: 0.3,
+    });
+  } catch (err) {
+    console.error('Chat model setup error:', err);
+    return Response.json(
+      { error: 'model_unavailable', message: 'The ordering agent is temporarily unavailable. Please try again later.' },
+      { status: 503 }
+    );
+  }
 
   return result.toUIMessageStreamResponse();
 }

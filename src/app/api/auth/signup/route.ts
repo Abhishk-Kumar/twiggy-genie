@@ -65,6 +65,8 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     console.error('Signup error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    const dbDefined = !!process.env.DATABASE_URL;
+    const msg = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: 'Internal server error', detail: msg, db: dbDefined }, { status: 500 });
   }
 }

@@ -46,7 +46,7 @@ export default function OrdersPage() {
   }, []);
 
   useEffect(() => {
-    load();
+    setTimeout(() => load(), 0);
   }, [load]);
 
   if (authed === null) {

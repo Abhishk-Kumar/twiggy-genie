@@ -61,7 +61,7 @@ export function CartPanel({
   }, []);
 
   useEffect(() => {
-    load();
+    setTimeout(() => load(), 0);
   }, [load, version]);
 
   async function setQty(dishId: string, qty: number) {

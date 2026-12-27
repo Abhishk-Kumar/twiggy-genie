@@ -32,7 +32,7 @@ export function OrderTrackingCard({ orderId, restaurant, total }: { orderId: str
   }, [orderId]);
 
   useEffect(() => {
-    load();
+    setTimeout(() => load(), 0);
     timer.current = setInterval(load, 5000);
     return () => {
       if (timer.current) clearInterval(timer.current);

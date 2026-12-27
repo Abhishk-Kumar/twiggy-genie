@@ -19,11 +19,22 @@ function rupees(n: unknown): string {
   return typeof n === "number" ? `₹${n.toLocaleString("en-IN")}` : "";
 }
 
+interface ToolOutput {
+  count?: number;
+  restaurant?: { name: string };
+  total?: number;
+  status?: string;
+  error?: { message?: string };
+  items?: unknown;
+  ok?: boolean;
+  [key: string]: unknown;
+}
+
 // Readable chip copy: what Genie is doing, in ordering language.
 function describe(part: RawToolPart): { pending: string; done: string; error: string } {
   const name = toolNameOf(part);
-  const input = (part.input || {}) as Record<string, any>;
-  const output = (part.output || {}) as Record<string, any>;
+  const input = (part.input || {}) as Record<string, unknown>;
+  const output = (part.output || {}) as ToolOutput;
   const ok = output?.ok !== false;
 
   switch (name) {
@@ -57,7 +68,7 @@ function describe(part: RawToolPart): { pending: string; done: string; error: st
     case "add_to_cart": {
       const dishId = input.dish_id as string | undefined;
       const items = Array.isArray(output?.items) ? output.items : [];
-      const hit = items.find((i: any) => i.dish_id === dishId);
+      const hit = items.find((i: Record<string, unknown>) => i.dish_id === dishId);
       const label = hit ? `${hit.name} ×${hit.quantity}` : input.dish_id;
       return {
         pending: `Adding ${label} to cart`,

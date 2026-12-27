@@ -122,7 +122,7 @@ function ChatBody({ me }: { me: Me }) {
   }, [messages]);
 
   useEffect(() => {
-    setCartVersion(mutationSig);
+    setTimeout(() => setCartVersion(mutationSig), 0);
   }, [mutationSig]);
 
   // Track confirmations that were placed (in any message).
@@ -140,7 +140,7 @@ function ChatBody({ me }: { me: Me }) {
         }
       }
     }
-    if (changed) setPlacedConfirmIds(placed);
+    if (changed) setTimeout(() => setPlacedConfirmIds(placed), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages]);
 

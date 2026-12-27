@@ -5,7 +5,6 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
@@ -13,27 +12,24 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
-  // Suppress specific lint rules that cause build failures
-  overrides: [
-    {
-      files: ["**/error.tsx"],
-      rules: {
-        "react-hooks/set-state-in-effect": "off",
-      },
+  {
+    files: ["**/error.tsx"],
+    rules: {
+      "react-hooks/set-state-in-effect": "off",
     },
-    {
-      files: ["**/mcp/route.ts"],
-      rules: {
-        "@typescript-eslint/no-explicit-any": "off",
-      },
+  },
+  {
+    files: ["**/mcp/route.ts"],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "off",
     },
-    {
-      files: ["**/*.ts", "**/*.tsx"],
-      rules: {
-        "react-hooks/exhaustive-deps": "off",
-      },
+  },
+  {
+    files: ["**/*.ts", "**/*.tsx"],
+    rules: {
+      "react-hooks/exhaustive-deps": "off",
     },
-  ],
+  },
 ]);
 
 export default eslintConfig;

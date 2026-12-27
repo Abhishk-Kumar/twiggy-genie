@@ -51,9 +51,9 @@ const warningShape = z.array(z.object({ code: z.string(), message: z.string() })
 export interface ToolDef {
   name: string;
   description: string;
-  input: z.ZodObject<any>;
+  input: z.ZodObject<z.ZodRawShape>;
   output: z.ZodRawShape;
-  run: (user: UserRow, args: any) => Promise<ToolData>;
+  run: (user: UserRow, args: Record<string, unknown>) => Promise<ToolData>;
 }
 
 export const TOOL_DEFS: ToolDef[] = [
@@ -146,7 +146,7 @@ export const TOOL_DEFS: ToolDef[] = [
     }),
     output: cartViewShape,
     run: async (user, args) =>
-      (await addToCart(user.id, args.dish_id, args.quantity ?? 1)) as unknown as ToolData,
+      (await addToCart(user.id, args.dish_id as string, (args.quantity as number | undefined) ?? 1)) as unknown as ToolData,
   },
   {
     name: 'view_cart',
@@ -202,8 +202,8 @@ export const TOOL_DEFS: ToolDef[] = [
     run: async (user, args) =>
       (await placeOrder(
         user.id,
-        args.confirmation_id,
-        args.acknowledge_high_value ?? false
+        args.confirmation_id as string,
+        (args.acknowledge_high_value as boolean | undefined) ?? false
       )) as unknown as ToolData,
   },
   {
@@ -222,7 +222,7 @@ export const TOOL_DEFS: ToolDef[] = [
       ),
     },
     run: async (user, args) =>
-      (await trackOrder(user.id, args.order_id)) as unknown as ToolData,
+      (await trackOrder(user.id, args.order_id as string)) as unknown as ToolData,
   },
   {
     name: 'cancel_order',
@@ -231,7 +231,7 @@ export const TOOL_DEFS: ToolDef[] = [
     input: z.object({ order_id: z.string().min(1) }),
     output: { order_id: z.string(), status: z.string() },
     run: async (user, args) =>
-      (await cancelOrder(user.id, args.order_id)) as unknown as ToolData,
+      (await cancelOrder(user.id, args.order_id as string)) as unknown as ToolData,
   },
   {
     name: 'search_dishes',
@@ -284,7 +284,7 @@ export const TOOL_DEFS: ToolDef[] = [
     }),
     output: cartViewShape,
     run: async (user, args) =>
-      (await updateCartItem(user.id, args.dish_id, args.quantity)) as unknown as ToolData,
+      (await updateCartItem(user.id, args.dish_id as string, args.quantity as number)) as unknown as ToolData,
   },
   {
     name: 'clear_cart',

@@ -12,7 +12,7 @@ export function buildAgentTools(user: UserRow): ToolSet {
     tools[def.name] = tool({
       description: def.description,
       inputSchema: def.input,
-      execute: async (args: any) => {
+      execute: async (args: Record<string, unknown>) => {
         try {
           const data = await def.run(user, args ?? {});
           return { ok: true, ...data };

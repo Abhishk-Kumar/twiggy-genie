@@ -8,11 +8,11 @@
 //
 // Requires: server running (npm run dev / start), seeded database.
 
-'use strict';
+import fs from 'fs';
+import pathMod from 'path';
+import { fileURLToPath } from 'url';
 
-const fs = require('fs');
-const path = require('process').chdir ? require('path') : null;
-const pathMod = require('path');
+const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 const BASE_URL = (() => {
   const i = process.argv.indexOf('--base-url');

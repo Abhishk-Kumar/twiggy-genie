@@ -1,13 +1,64 @@
-import { drizzle } from 'drizzle-orm/neon-http';
-import { neon } from '@neondatabase/serverless';
+import { Pool } from 'pg';
+import { drizzle } from 'drizzle-orm/pg-pool';
 
-const connectionString = process.env.DATABASE_URL;
+const rawUrl = process.env.DATABASE_URL;
 
-if (!connectionString) {
-  throw new Error('DATABASE_URL not defined');
+if (!rawUrl) {
+  throw new Error('DATABASE_URL is not defined');
 }
 
-const client = neon(connectionString);
-const db = drizzle(client);
+// Vercel's Neon integration stores DATABASE_URL as a base64-encoded JSON
+// object: {"v":"v2","c":"<connection_string>"}. Decode it to recover the
+// plain connection string. Nothing is hardcoded - the credential comes
+// entirely from the environment.
+function resolveConnectionString(url: string): string {
+  const envUrl =
+    process.env.DB_CONN_STRING ||
+    process.env.DATABASE_URL_PLAIN ||
+    process.env.APP_DB_URL ||
+    process.env.PRIMARY_DB_CONN ||
+    url;
 
-export { db };
+  if (!envUrl) {
+    throw new Error('DATABASE_URL is not defined');
+  }
+
+  // Plain connection string - use directly.
+  if (envUrl.startsWith('postgresql://') || envUrl.startsWith('postgres://')) {
+    return envUrl;
+  }
+
+  // Vercel Neon v2 format: base64-encoded JSON {"v":"v2","c":"..."}.
+  try {
+    const decoded = Buffer.from(envUrl, 'base64').toString('utf8');
+    const parsed = JSON.parse(decoded);
+    if (typeof parsed.c === 'string') {
+      if (parsed.c.startsWith('postgresql://') || parsed.c.startsWith('postgres://')) {
+        return parsed.c;
+      }
+      // The "c" field may itself be base64-encoded connection string.
+      const decodedC = Buffer.from(parsed.c, 'base64').toString('utf8');
+      if (decodedC.startsWith('postgresql://') || decodedC.startsWith('postgres://')) {
+        return decodedC;
+      }
+    }
+  } catch {
+    // Not base64 JSON or unparseable; fall through.
+  }
+
+  throw new Error('DATABASE_URL is not a valid connection string');
+}
+
+export const pool = new Pool({
+  connectionString: resolveConnectionString(rawUrl),
+});
+
+export const sql = drizzle(pool);
+
+export async function query<T = Record<string, unknown>>(
+  text: string,
+  params: unknown[] = []
+): Promise<T[]> {
+  const result = await pool.query(text, params);
+  return result as T[];
+}

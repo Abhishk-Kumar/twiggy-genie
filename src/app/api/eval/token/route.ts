@@ -59,6 +59,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ token });
   } catch (error) {
     console.error('/api/eval/token error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    const msg = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: 'Internal server error', detail: msg }, { status: 500 });
   }
 }

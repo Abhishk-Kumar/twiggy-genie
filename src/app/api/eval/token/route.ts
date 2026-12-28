@@ -42,18 +42,28 @@ export async function POST(request: Request) {
       .filter((a): a is string => a !== null);
 
     const userId = uuidv4();
+    const tokenId = uuidv4();
 
     await query(
       `INSERT INTO users (id, email, diet, allergens, city, address, is_eval, budget_default)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [userId, `${userId}@twiggy.test`, diet, normalizedAllergens, city, `${city} (eval)`, true, budget ?? 500]
+      [
+        userId,
+        `${userId}@twiggy.test`,
+        diet,
+        normalizedAllergens,
+        city,
+        `${city} (eval)`,
+        true,
+        budget ?? 500,
+      ]
     );
 
     // Token = tgy_<uuid>; store only its sha256 so lookup hashes the presented token.
     const token = `tgy_${uuidv4()}`;
     await query(
-      `INSERT INTO api_tokens (user_id, token_hash, prefix) VALUES ($1, $2, 'tgy_')`,
-      [userId, sha256b64(token)]
+      `INSERT INTO api_tokens (id, user_id, token_hash, prefix) VALUES ($1, $2, $3, 'tgy_')`,
+      [tokenId, userId, sha256b64(token)]
     );
 
     return NextResponse.json({ token });

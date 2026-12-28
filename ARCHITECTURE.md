@@ -1,6 +1,6 @@
 # Architecture — Twiggy Genie
 
-Food-delivery commerce system: Next.js 15 App Router single service exposing an MCP endpoint, REST routes, and a Genie chat UI, all backed by one Postgres database and a shared service layer.
+Food-delivery commerce system: Next.js 16.5.3 App Router single service exposing an MCP endpoint, REST routes, and a Genie chat UI, all backed by one Postgres database and a shared service layer.
 
 ## System Diagram
 
@@ -8,28 +8,28 @@ Food-delivery commerce system: Next.js 15 App Router single service exposing an 
 Client (Genie chat UI / MCP client / curl)
    │  Bearer token (tgy_…)
    ▼
-Next.js App Router (src/app)
+Vercel Edge → Next.js App Router (src/app)
    ├─ /mcp              stateless MCP endpoint (@modelcontextprotocol/sdk)
    ├─ /api/eval/token   issues eval user + token
    ├─ /api/auth/*       signup, login, me
    ├─ /api/cart         cart read / mutate
    ├─ /api/orders       order list, track, cancel
    ├─ /api/profile      profile read / update
-   ├─ /api/chat         Genie agent (Gemini streaming)
+   ├─ /api/chat         Genie agent (Gemini primary, Groq fallback)
    └─ /chat, /login, /signup, /profile, /orders   Next.js pages
    ▼
 Service layer (src/lib/services)
    guardrails · orders · cart · catalog · auth · pricing · geo · sanitize · api-auth
    ▼
 Data layer (src/lib/db)
-   raw pg pool (node-postgres), schema in SQL, local Postgres
+   @neondatabase/serverless, schema in SQL, Neon Postgres (production)
 ```
 
 ## Layers
 
 ### 1. Next.js app (src/app)
 
-Next.js 15, App Router, TypeScript, Tailwind CSS (v4, `@theme` tokens: paper/ink/green/marigold; Newsreader + Geist + Geist Mono fonts). One deployable unit — `next build` produces the whole service.
+Next.js 16.5.3, App Router, TypeScript, Tailwind CSS (v4, `@theme` tokens: paper/ink/green/marigold; Newsreader + Geist + Geist Mono fonts). One deployable unit — `next build` produces the whole service.
 
 ### 2. MCP endpoint — `/mcp` (src/app/mcp/route.ts)
 
@@ -50,10 +50,18 @@ Proven via MCP Inspector CLI (`tools/list` → 11 tools; `tools/call` → struct
 ### 4. Genie chat endpoint — `/api/chat` (src/app/api/chat/route.ts)
 
 - Bearer auth → 401 without token.
-- `streamText({ model: google('gemini-3.5-flash-lite'), system: buildSystemPrompt(user), messages: convertToModelMessages(messages), tools: buildAgentTools(user), stopWhen: isStepCount(12), temperature: 0.3 })` → `result.toUIMessageStreamResponse()`.
+- Provider fallback: `google('gemini-3.5-flash-lite')` primary; on 429/quota/provider error, automatically retries with `google('gemini-3.5-flash-lite')` → `groq('openai/gpt-oss-120b')` fallback. Same 11 tools and system prompt for both providers.
+- `streamText({ model, system, messages: convertToModelMessages(messages), tools: buildAgentTools(user), stopWhen: isStepCount(12), temperature: 0.3 })` → `result.toUIMessageStreamResponse()`.
 - UI-message contract: `{id, role, parts:[{type:'text',text}]}` — `content` is not used (AI SDK v7).
 
-**Note (external blocker)**: the Google API key's free-tier quota was exhausted during this session (streaming: 429 with retry ≈ 15 h; tool-capable alternate models: 403 ACCESS_DENIED). The agent loop is implemented and proven (see "Verified flows"); the endpoint cannot stream until quota resets or a new key is provided.
+**Provider selection logic:**
+1. Try `gemini-3.5-flash-lite` via `@ai-sdk/google`.
+2. If it fails (429 quota, network, any provider error), fall back to `openai/gpt-oss-120b` via `@ai-sdk/groq`.
+3. If both fail, return 503 with graceful message.
+
+**Provider used is logged server-side** (no keys logged). Provider name + model logged for observability.
+
+**Note (external blocker)**: the Google API key's free-tier quota was exhausted during this session (streaming: 429 with retry ≈ 15 h; tool-capable alternate models: 403 ACCESS_DENIED). Add a valid `GOOGLE_GENERATIVE_AI_API_KEY` in Vercel env to restore the primary model. Add `GROQ_API_KEY` to enable the Groq fallback. The chat endpoint returns 503 gracefully when both providers are unavailable.
 
 ### 5. Service layer (`src/lib/services/`)
 
@@ -83,7 +91,7 @@ Client page (`useChat` from `@ai-sdk/react` + `DefaultChatTransport` with bearer
 
 ### 7. Data layer (`src/lib/db`)
 
-Raw `pg` pool (`src/lib/db/index.ts`), local Postgres (`PGPASSWORD=pass psql -h localhost -U twiggy -d twiggy_genie`). Tables: `users`, `api_tokens`, `restaurants`, `dishes`, `carts`, `orders`, `confirmations`. Seed: 120 restaurants × 6 cities, 3000 dishes. `users.lat/lng` and `restaurants.lat/lng` double precision; ratings numeric(2,1); `orders.items` jsonb `[{dish_id,name,quantity,price}]`; carts.user_id UNIQUE.
+`@neondatabase/serverless` (`src/lib/db/index.ts`), Neon Postgres (production). Tables: `users`, `api_tokens`, `restaurants`, `dishes`, `carts`, `orders`, `confirmations`. Seed: 120 restaurants × 6 cities, 3000 dishes. `users.lat/lng` and `restaurants.lat/lng` numeric; ratings numeric; `orders.items` jsonb `[{dish_id,name,quantity,price}]`; carts.user_id UNIQUE.
 
 Token auth: `POST /api/eval/token` creates an eval user, stores SHA-256 of the token in `api_tokens.token_hash` (plaintext returned once, never stored).
 
@@ -95,14 +103,49 @@ Token auth: `POST /api/eval/token` creates an eval user, stores SHA-256 of the t
 
 **Status**: harness implemented; single-intent flows verified live (search→add→preview→place→track, refusal, clarification). Full 40-intent run blocked by Google API quota exhaustion (see §4 note) — re-run `npm run eval` when quota resets.
 
+## Data Model
+
+```
+users (id PK, email, password_hash, diet, allergens[], city, address, lat, lng, budget_default, is_eval, created_at)
+api_tokens (id PK, user_id FK→users.id, token_hash, prefix, created_at, last_used_at)
+restaurants (id PK, name, cuisine, description, lat, lng, rating, open_hours, is_open, price_band)
+dishes (id PK, restaurant_id FK→restaurants.id, name, veg_type, jain_friendly, spice_level, allergens[], price, prep_minutes, rating)
+carts (id PK, user_id FK→users.id UNIQUE, restaurant_id FK→restaurants.id, updated_at)
+cart_items (cart_id FK→carts.id, dish_id FK→dishes.id, quantity)
+confirmations (id PK, user_id FK→users.id, cart_hash, total, requires_high_value_ack, expires_at, used_at, created_at)
+orders (id PK, user_id FK→users.id, restaurant_id FK→restaurants.id, items jsonb, subtotal, delivery_fee, tax, total, address_snapshot, placed_at, cancelled_at)
+```
+
+### Trade-offs
+
+| Decision | Rationale | Trade-off |
+|----------|-----------|-----------|
+| Order status computed from `placed_at` (no `status` column) | Simpler schema, no state-transition bugs | Can't query by status efficiently; requires computing on read |
+| Confirmations separate from orders | Two-phase ordering prevents accidental placement | Extra table + join complexity |
+| Cart stored as separate table (not session) | Persists across sessions/devices | Extra table joins |
+| Allergens stored as `text[]` | Native Postgres array, easy to query | Slightly more complex than comma-separated string |
+| Order items stored as JSONB | Flexible schema, no separate order_items table | Less queryable than normalized schema |
+
+### Provider Fallback
+
+The Genie chat agent uses a two-provider fallback chain:
+
+1. **Primary**: `gemini-3.5-flash-lite` via `@ai-sdk/google`
+2. **Fallback**: `openai/gpt-oss-120b` via `@ai-sdk/groq`
+
+On any provider error (429 quota, network error, authentication error), the agent automatically retries with the fallback provider. If both fail, the chat returns HTTP 503 with a graceful message: "The ordering agent is temporarily unavailable. Please try again later."
+
+The provider used is logged server-side (provider name + model name) for observability. No API keys or secrets are logged.
+
 ## Configuration
 
 | Var | Purpose |
 |-----|---------|
-| `DATABASE_URL` | Postgres connection string (local dev uses `PGPASSWORD` psql directly) |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini API key (agent) |
+| `DATABASE_URL` | Postgres connection string (Vercel Neon integration stores as base64 v2 JSON; `db.ts` decodes) |
+| `DB_CONN_STRING` | Alternate plain Postgres connection string (takes precedence over DATABASE_URL) |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini API key (agent) — required for chat |
+| `GROQ_API_KEY` | Groq API key (agent fallback) — optional |
 | `AUTH_SECRET` | Auth material placeholder |
-| `MCP_PORT` | Inspector port (optional) |
 
 `.env.example` lists every required name with placeholders; real `.env` files are gitignored.
 

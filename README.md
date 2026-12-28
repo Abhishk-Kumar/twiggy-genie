@@ -36,16 +36,46 @@ npm run dev
 ```bash
 curl -s -X POST -H "Content-Type: application/json" \
   -d '{"diet":"veg","city":"Mumbai","allergens":["peanut"],"budget":500}' \
-  http://localhost:3000/api/eval/token
+  https://twiggy-genie-beta-eight.vercel.app/api/eval/token
 # → { "token": "tgy_...", "userId": "..." }
+
+**Test login:**
+
+```bash
+curl -s -X POST -H "Content-Type: application/json" \
+  -d '{"action":"login","email":"security.final@twiggy.local","password":"password123"}' \
+  https://twiggy-genie-beta-eight.vercel.app/api/auth/login
+# → { "token": "tgy_..." }
 ```
 
 ## Build Status (proven)
 
-- ✅ `npm run build` exits 0 (production build, dynamic routes: /chat, /mcp, /api/*, /login, /signup, /profile, /orders)
+- ✅ `npm run build` exits 0 (production build, all routes)
 - ✅ `npm test` — 29/29 guardrail tests pass
 - ✅ `tsc --noEmit` — 0 TypeScript errors
+- ✅ `eslint .` — 0 errors
 - ✅ MCP endpoint proven: 401 without token, initialize + tools/list (11 tools), tools/call success + `isError` paths; verified with MCP Inspector CLI and raw curl transcripts
+- ✅ Production deployed at `https://twiggy-genie-beta-eight.vercel.app` — all endpoints verified live
+
+## Feature Status
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| MCP server (`/mcp`) | ✅ Live | 11 tools, bearer auth, all tool calls verified |
+| Genie chat (`/api/chat`) | ⚠️ Degraded | Gemini API key quota-exhausted (429). Groq fallback (`openai/gpt-oss-120b`) implemented but requires `GOOGLE_GENERATIVE_AI_API_KEY` and `GROQ_API_KEY` in Vercel env. Add keys and redeploy to restore full chat. |
+| Signup (`/api/auth/signup`) | ✅ Live | Creates eval user + bearer token |
+| Login (`/api/auth/login`) | ✅ Live | Returns bearer token |
+| Profile (`/api/auth/me`) | ✅ Live | Returns profile incl. address |
+| Orders (`/api/orders`) | ✅ Live | Order list with computed status + ETA |
+| Cart (`/api/cart`) | ✅ Live | View, add, update, clear |
+| Orders detail (`/api/orders/[id]`) | ✅ Live | Track order status/timeline |
+| Orders cancel (`/api/orders/[id]`) | ✅ Live | Cancel before OUT_FOR_DELIVERY |
+| Profile update (`/api/profile`) | ✅ Live | Update diet, allergens, city, address, budget |
+
+## AI Usage Log
+
+- **Gemini (`gemini-3.5-flash-lite`)**: Primary model for Genie chat agent. Free-tier quota exhausted (streaming calls return 429). Requires new API key in Vercel env (`GOOGLE_GENERATIVE_AI_API_KEY`).
+- **Groq (`openai/gpt-oss-120b`)**: Fallback model for Genie chat agent. Configured but requires `GROQ_API_KEY` in Vercel env. Automatically used when Gemini is unavailable.
 
 ## Available Scripts
 

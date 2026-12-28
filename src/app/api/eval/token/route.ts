@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     await query(
       `INSERT INTO users (id, email, diet, allergens, city, address, is_eval, budget_default)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [userId, `${userId}@twiggy.test`, diet, normalizedAllergens.join(','), city, `${city} (eval)`, true, budget ?? 500]
+      [userId, `${userId}@twiggy.test`, diet, normalizedAllergens, city, `${city} (eval)`, true, budget ?? 500]
     );
 
     // Token = tgy_<uuid>; store only its sha256 so lookup hashes the presented token.

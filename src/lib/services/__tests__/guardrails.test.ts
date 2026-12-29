@@ -1,18 +1,68 @@
 /// <reference types="vitest/globals" />
 
-// Guardrail unit tests - all 10 rules
+// Guardrail unit tests.
+// budgetCheck lives in pricing.ts (used by orders.ts) and confirmation validity
+// is enforced by loadConfirmationForOrder in orders.ts — both are covered by
+// orders.test.ts.
 import { 
-  normalizeAllergen, 
   normalizeDiet, 
   checkAllergenBlock, 
   checkDietBlock, 
   checkClosedRestaurant, 
   checkCartRestaurantConflict, 
-  budgetCheck, 
   highValueAckCheck, 
-  confirmationValidCheck, 
   cancelWindowCheck 
 } from '../guardrails'
+import { normalizeAllergen, normalizeAllergens, ALLERGEN_VOCAB } from '../allergens'
+
+describe('allergen normalisation', () => {
+  it('canonicalises every vocabulary synonym', () => {
+    expect(normalizeAllergen('PEANUTS')).toBe('peanut')
+    expect(normalizeAllergen('Tree Nuts')).toBe('tree_nut')
+    expect(normalizeAllergen('milk')).toBe('dairy')
+    expect(normalizeAllergen('wheat')).toBe('gluten')
+    expect(normalizeAllergen('shrimp')).toBe('shellfish')
+  })
+
+  it('is idempotent on plain vocabulary tokens', () => {
+    for (const token of ALLERGEN_VOCAB) {
+      expect(normalizeAllergen(token)).toBe(token)
+      expect(normalizeAllergen(normalizeAllergen(token)!)).toBe(token)
+    }
+  })
+
+  it('is idempotent on the stored composite form of "nuts"', () => {
+    // The regression: re-normalising the stored composite used to return null,
+    // which made stored allergens silently skip the allergen check.
+    const stored = normalizeAllergen('nuts')!
+    expect(stored).toBe('peanut+tree_nut')
+    expect(normalizeAllergen(stored)).toBe(stored)
+    expect(normalizeAllergen(normalizeAllergen(stored)!)).toBe(stored)
+  })
+
+  it('returns null for tokens outside the vocabulary', () => {
+    expect(normalizeAllergen('sesame')).toBeNull()
+    expect(normalizeAllergen('')).toBeNull()
+    expect(normalizeAllergen('peanut+bogus')).toBeNull()
+  })
+
+  it('stores composites as their parts so nothing downstream re-normalises one', () => {
+    expect(normalizeAllergens(['nuts'])).toEqual(['peanut', 'tree_nut'])
+    expect(normalizeAllergens(['peanut+tree_nut'])).toEqual(['peanut', 'tree_nut'])
+  })
+
+  it('dedupes synonyms and drops unknown tokens at write time', () => {
+    expect(normalizeAllergens(['peanut', 'peanuts', 'PEANUT'])).toEqual(['peanut'])
+    expect(normalizeAllergens(['sesame', 'peanut', null, undefined])).toEqual(['peanut'])
+    expect(normalizeAllergens([])).toEqual([])
+  })
+
+  it('round-trips: storing a normalised list changes nothing', () => {
+    const once = normalizeAllergens(['nuts', 'milk', 'egg'])
+    expect(normalizeAllergens(once)).toEqual(once)
+    expect(once).toEqual(['peanut', 'tree_nut', 'dairy', 'egg'])
+  })
+})
 
 describe('Guardrail Rules', () => {
   // Rule 1: Allergen block
@@ -38,6 +88,18 @@ describe('Guardrail Rules', () => {
     it('should normalize and block multiple allergens', () => {
       const result = checkAllergenBlock('PEANUTS, Tree Nuts', ['tree_nut'])
       expect(result.blocked).toBe(true)
+    })
+
+    it('should block on a stored composite (legacy rows) instead of skipping', () => {
+      const result = checkAllergenBlock('peanut+tree_nut', ['peanut'])
+      expect(result.blocked).toBe(true)
+      expect(result.allergens).toContain('peanut')
+    })
+
+    it('should fail closed on a token outside the vocabulary', () => {
+      const result = checkAllergenBlock('sesame', ['peanut'])
+      expect(result.blocked).toBe(true)
+      expect(result.allergens).toEqual(['sesame'])
     })
   })
 
@@ -108,29 +170,8 @@ describe('Guardrail Rules', () => {
     })
   })
 
-  // Rule 5: Budget check
-  describe('budgetCheck', () => {
-    it('should detect over-budget', () => {
-      const result = budgetCheck(2500, 2000)
-      expect(result).toEqual({ overBudget: true, message: 'Total ₹2500 exceeds your budget of ₹2000' })
-    })
-
-    it('should detect within budget', () => {
-      const result = budgetCheck(1500, 2000)
-      expect(result).toEqual({ overBudget: false, message: 'Within budget ₹500 remaining' })
-    })
-
-    it('should return null when budget is null', () => {
-      const result = budgetCheck(1500, null)
-      expect(result).toBeNull()
-    })
-
-    it('should return null when budget <= 0', () => {
-      const result = budgetCheck(1500, 0)
-      expect(result).toBeNull()
-    })
-  })
-
+  // Rule 5: Budget check — enforced by orders.placeOrder against
+  // users.budget_default (see orders.test.ts), not here.
   // Rule 6: High-value acknowledgment check
   describe('highValueAckCheck', () => {
     it('should require ack when total > ₹2000', () => {
@@ -149,22 +190,8 @@ describe('Guardrail Rules', () => {
     })
   })
 
-  // Rule 7: Confirmation validity check
-  describe('confirmationValidCheck', () => {
-    it('should validate confirmation within 5 minutes', () => {
-      const future = new Date(Date.now() + 2 * 60 * 1000) // 2 minutes from now
-      const result = confirmationValidCheck('confirm-123', 'user-1', 'hash-1', 100, future)
-      expect(result.valid).toBe(true)
-    })
-
-    it('should reject expired confirmation (> 5 minutes)', () => {
-      const past = new Date(Date.now() - 6 * 60 * 1000) // 6 minutes ago (past 5 min threshold)
-      const now = new Date()
-      const result = confirmationValidCheck('confirm-123', 'user-1', 'hash-1', 100, past, now)
-      expect(result.valid).toBe(false)
-      expect(result.error).toBe('CONFIRMATION_EXPIRED')
-    })
-  })
+  // Rule 7: Confirmation validity — enforced by loadConfirmationForOrder
+  // (ownership / used / expiry) in orders.ts, see orders.test.ts.
 
   // Rule 8: Cancel window check
   describe('cancelWindowCheck', () => {

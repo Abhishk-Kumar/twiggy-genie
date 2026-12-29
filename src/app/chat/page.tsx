@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { useChat } from "@ai-sdk/react";
-import { fetchMe, getToken, clearToken, type Me } from "@/lib/auth-client";
+import { fetchMe, getToken, clearToken, authFetch, type Me } from "@/lib/auth-client";
 import { CartPanel, type CartView } from "@/components/chat/CartPanel";
 import { ToolChip, type RawToolPart } from "@/components/chat/ToolChip";
 import { ConfirmationCard } from "@/components/chat/ConfirmationCard";
@@ -104,6 +104,7 @@ function ChatBody({ me }: { me: Me }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [placedConfirmIds, setPlacedConfirmIds] = useState<Set<string>>(new Set());
   const [clickedConfirmIds, setClickedConfirmIds] = useState<Set<string>>(new Set());
+  const [confirmErrors, setConfirmErrors] = useState<Record<string, string>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -160,8 +161,52 @@ function ChatBody({ me }: { me: Me }) {
     [sendMessage, streaming, clearError]
   );
 
-  function confirmOrder(confirmationId: string) {
+  // The server only accepts a high-value order once confirmations.user_confirmed_at
+  // is stamped, and only the browser can do that — so stamp it first, then ask
+  // Genie to place the order.
+  async function confirmOrder(confirmationId: string) {
+    setConfirmErrors((s) => {
+      if (!s[confirmationId]) return s;
+      const next = { ...s };
+      delete next[confirmationId];
+      return next;
+    });
     setClickedConfirmIds((s) => new Set(s).add(confirmationId));
+
+    try {
+      const res = await authFetch("/api/orders/confirm", {
+        method: "POST",
+        body: JSON.stringify({ confirmation_id: confirmationId }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as
+          | { error?: { message?: string } | string }
+          | null;
+        const raw = data?.error;
+        const message =
+          (typeof raw === "string" ? raw : raw?.message) ??
+          "Could not confirm that preview — try previewing again.";
+        setConfirmErrors((s) => ({ ...s, [confirmationId]: message }));
+        setClickedConfirmIds((s) => {
+          const next = new Set(s);
+          next.delete(confirmationId);
+          return next;
+        });
+        return;
+      }
+    } catch {
+      setConfirmErrors((s) => ({
+        ...s,
+        [confirmationId]: "Network error — could not confirm that preview.",
+      }));
+      setClickedConfirmIds((s) => {
+        const next = new Set(s);
+        next.delete(confirmationId);
+        return next;
+      });
+      return;
+    }
+
     send("Yes, place the order.");
   }
 
@@ -242,6 +287,7 @@ function ChatBody({ me }: { me: Me }) {
                 message={m}
                 placedConfirmIds={placedConfirmIds}
                 clickedConfirmIds={clickedConfirmIds}
+                confirmErrors={confirmErrors}
                 onConfirm={confirmOrder}
                 onEditCart={() => {
                   setSheetOpen(true);
@@ -386,6 +432,7 @@ function MessageBubble({
   message,
   placedConfirmIds,
   clickedConfirmIds,
+  confirmErrors,
   onConfirm,
   onEditCart,
   address,
@@ -394,6 +441,7 @@ function MessageBubble({
   message: UIMessage;
   placedConfirmIds: Set<string>;
   clickedConfirmIds: Set<string>;
+  confirmErrors: Record<string, string>;
   onConfirm: (confirmationId: string) => void;
   onEditCart: () => void;
   address: string | null;
@@ -431,16 +479,21 @@ function MessageBubble({
           return (
             <div key={part.toolCallId} className="space-y-2.5">
               <ToolChip part={part} />
-              <ConfirmationCard
-                output={part.output as never}
-                address={address}
-                placed={placed}
-                onConfirm={() => onConfirm(cid)}
-                onEditCart={onEditCart}
-              />
-              {clicked && !placed && (
-                <p className="text-xs text-ink-faint">Placing your order…</p>
-              )}
+                <ConfirmationCard
+                  output={part.output as never}
+                  address={address}
+                  placed={placed}
+                  onConfirm={() => onConfirm(cid)}
+                  onEditCart={onEditCart}
+                />
+                {confirmErrors[cid] && (
+                  <p role="alert" className="text-xs text-danger">
+                    {confirmErrors[cid]}
+                  </p>
+                )}
+                {clicked && !placed && (
+                  <p className="text-xs text-ink-faint">Placing your order…</p>
+                )}
             </div>
           );
         }

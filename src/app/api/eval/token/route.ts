@@ -1,16 +1,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import * as crypto from 'crypto';
 import { query } from '@/lib/db';
-import { normalizeAllergen, sha256b64 } from '@/lib/services/auth';
+import { sha256b64 } from '@/lib/services/auth';
+import { normalizeAllergens } from '@/lib/services/allergens';
 import { getCityCenter } from '@/lib/services/geo';
-
-function uuidv4(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c: string) {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
 
 const VALID_CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'] as const;
 
@@ -37,12 +31,10 @@ export async function POST(request: Request) {
     const { diet, city, allergens, budget } = parsed.data;
 
     // Normalize what we can; unknown allergen strings are dropped, never 400.
-    const normalizedAllergens = allergens
-      .map(normalizeAllergen)
-      .filter((a): a is string => a !== null);
+    const normalizedAllergens = normalizeAllergens(allergens);
 
-    const userId = uuidv4();
-    const tokenId = uuidv4();
+    const userId = crypto.randomUUID();
+    const tokenId = crypto.randomUUID();
 
     await query(
       `INSERT INTO users (id, email, diet, allergens, city, address, is_eval, budget_default)
@@ -60,7 +52,7 @@ export async function POST(request: Request) {
     );
 
     // Token = tgy_<uuid>; store only its sha256 so lookup hashes the presented token.
-    const token = `tgy_${uuidv4()}`;
+    const token = `tgy_${crypto.randomUUID()}`;
     await query(
       `INSERT INTO api_tokens (id, user_id, token_hash, prefix) VALUES ($1, $2, $3, 'tgy_')`,
       [tokenId, userId, sha256b64(token)]

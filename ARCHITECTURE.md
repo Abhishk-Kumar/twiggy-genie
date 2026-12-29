@@ -67,7 +67,7 @@ Proven via MCP Inspector CLI (`tools/list` → 11 tools; `tools/call` → struct
 
 Pure functions, shared by `/mcp`, `/api/*`, unit tests, and the agent:
 
-- `auth.ts` — pbkdf2 passwords (`twiggy-salt`, 100k, sha512), token `tgy_<uuid4>` with `api_tokens.token_hash = sha256(token)` base64, `resolveToken(token) → UserRow`, `normalizeDiet`, `normalizeAllergen`, `allergensToString`.
+- `auth.ts` — per-user salt PBKDF2 passwords (`crypto.randomBytes(16)` per-user salt, `pbkdf2$<salt16hex>$<hash128hex>`, 168 chars < VARCHAR(255)), token `tgy_<crypto.randomUUID()>` with `api_tokens.token_hash = sha256(token)` base64, `resolveToken(token) → UserRow`, `normalizeDiet`, `normalizeAllergens`, `allergensToString`.
 - `cart.ts` — `viewCart`, `addToCart`, `updateCartItem`, `clearCart`; guardrails at add time (allergen, diet, closed, single-restaurant); pricing (subtotal, fee, GST, total, budget warnings).
 - `orders.ts` — `previewOrder` (validation + confirmations row: cart hash, total, 5-min TTL, single-use), `placeOrder` (re-validate expiry/hash/ack, write order), `trackOrder` (status computed from `placed_at`: PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED), `cancelOrder` (cancel window), `listOrders`.
 - `catalog.ts` — `searchRestaurants`, `getMenu`, `searchDishes` with geo distance + rating sort.

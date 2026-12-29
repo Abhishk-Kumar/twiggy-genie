@@ -43,7 +43,7 @@ curl -s -X POST -H "Content-Type: application/json" \
 
 ```bash
 curl -s -X POST -H "Content-Type: application/json" \
-  -d '{"action":"login","email":"security.final@twiggy.local","password":"password123"}' \
+  -d '{"action":"login","email":"security.final@twiggy.local","password":"***"}' \
   https://twiggy-genie-beta-eight.vercel.app/api/auth/login
 # → { "token": "tgy_..." }
 ```

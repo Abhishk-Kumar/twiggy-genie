@@ -4,14 +4,7 @@ import { ServiceError } from './errors';
 import { getUserById, allergensToString, UserRow } from './auth';
 import { loadCartRows, CartRow, CartWarning } from './cart';
 import { checkAllergenBlock, checkDietBlock } from './guardrails';
-
-function uuidv4(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
+import { normalizeAllergens } from './allergens';
 import {
   computeSubtotal,
   computeDeliveryFee,
@@ -139,6 +132,38 @@ function cartWarnings(user: UserRow, total: number): CartWarning[] {
   return warnings;
 }
 
+// Constraints the model heard in chat ("under ₹300", "no peanuts", "in 30
+// minutes") that may be stricter than the profile. Stored on the confirmation
+// so placeOrder re-checks them against the final total, not just the preview.
+export interface OrderConstraints {
+  max_total?: number;
+  allergens?: string[];
+  within_minutes?: number;
+}
+
+// Coerce whatever the model sent into the stored shape. Anything unusable is
+// dropped rather than rejected: a bad optional constraint must not fail the
+// preview, and an absent one simply means "no chat-stated limit".
+function sanitizeConstraints(raw?: OrderConstraints | null): OrderConstraints | null {
+  if (!raw) return null;
+  const out: OrderConstraints = {};
+  if (typeof raw.max_total === 'number' && Number.isFinite(raw.max_total) && raw.max_total > 0) {
+    out.max_total = Math.round(raw.max_total);
+  }
+  if (Array.isArray(raw.allergens)) {
+    const canon = normalizeAllergens(raw.allergens);
+    if (canon.length > 0) out.allergens = canon;
+  }
+  if (
+    typeof raw.within_minutes === 'number' &&
+    Number.isFinite(raw.within_minutes) &&
+    raw.within_minutes > 0
+  ) {
+    out.within_minutes = Math.round(raw.within_minutes);
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 function cartEtaMinutes(user: UserRow, loaded: LoadedCart): number {
   const city = loaded.rows[0].restaurant_city || user.city || 'Bengaluru';
   const [ulat, ulng] =
@@ -172,7 +197,10 @@ export interface PreviewResult {
   };
 }
 
-export async function previewOrder(userId: string): Promise<PreviewResult> {
+export async function previewOrder(
+  userId: string,
+  constraints?: OrderConstraints | null
+): Promise<PreviewResult> {
   const user = await requireUser(userId);
   const loaded = await loadCartForOrder(userId, user);
 
@@ -182,12 +210,30 @@ export async function previewOrder(userId: string): Promise<PreviewResult> {
   const warnings = cartWarnings(user, total);
   const cartHash = hashCart(loaded.items);
   const expiresAt = new Date(Date.now() + CONFIRMATION_TTL_MS);
+  const stored = sanitizeConstraints(constraints);
 
-  const confirmationId = uuidv4();
+  // Preview stays non-blocking (the profile budget only warns here), but a
+  // chat-stated limit the cart already breaks is worth saying out loud.
+  if (stored?.max_total != null && total > stored.max_total) {
+    warnings.push({
+      code: 'OVER_BUDGET',
+      message: `Total ₹${total} exceeds the ₹${stored.max_total} limit stated in chat`,
+    });
+  }
+
+  const confirmationId = crypto.randomUUID();
   const inserted = await query<{ id: string }>(
-    `INSERT INTO confirmations (id, user_id, cart_hash, total, requires_high_value_ack, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-    [confirmationId, userId, cartHash, total, requiresAck, expiresAt]
+    `INSERT INTO confirmations (id, user_id, cart_hash, total, requires_high_value_ack, expires_at, constraints)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [
+      confirmationId,
+      userId,
+      cartHash,
+      total,
+      requiresAck,
+      expiresAt,
+      stored ? JSON.stringify(stored) : null,
+    ]
   );
 
   const summaryItems = loaded.items.map((i) => ({
@@ -239,9 +285,14 @@ export async function placeOrder(
     requires_high_value_ack: boolean;
     expires_at: Date;
     used_at: Date | null;
-  }>(`SELECT id, user_id, cart_hash, total, requires_high_value_ack, expires_at, used_at FROM confirmations WHERE id = $1`, [
-    confirmationId,
-  ]);
+    user_confirmed_at: Date | null;
+    constraints: OrderConstraints | null;
+  }>(
+    `SELECT id, user_id, cart_hash, total, requires_high_value_ack, expires_at, used_at,
+            user_confirmed_at, constraints
+       FROM confirmations WHERE id = $1`,
+    [confirmationId]
+  );
   const conf = confs[0];
 
   if (!conf || conf.user_id !== userId) {
@@ -267,7 +318,7 @@ export async function placeOrder(
   }
 
   const loaded = await loadCartForOrder(userId, user);
-  const { total } = cartTotals(loaded.items);
+  const { subtotal, delivery_fee, tax, total } = cartTotals(loaded.items);
 
   if (hashCart(loaded.items) !== conf.cart_hash || total !== conf.total) {
     throw new ServiceError(
@@ -277,19 +328,69 @@ export async function placeOrder(
     );
   }
 
-  if (conf.requires_high_value_ack && !acknowledgeHighValue) {
+  // Profile budget is a hard gate: preview only warns, place must refuse.
+  const budget = budgetCheck(total, user.budget_default);
+  if (budget?.overBudget) {
     throw new ServiceError(
-      'HIGH_VALUE_ACK_REQUIRED',
-      `Total ₹${total} is above ₹2,000 and needs an explicit confirmation`,
-      'Ask the user to confirm, then call place_order with acknowledge_high_value=true.'
+      'OVER_BUDGET',
+      budget.message,
+      'Remove items or raise your budget in profile, then preview_order again.'
     );
   }
 
-  const etaMinutes = cartEtaMinutes(user, loaded);
-  const addressSnapshot = user.address || `${user.city || 'Unknown'} (eval)`;
-  const totals = cartTotals(loaded.items);
+  // Chat-stated constraints are re-checked against the final total here, so
+  // they hold even when they are stricter than the profile.
+  const stated: OrderConstraints = conf.constraints ?? {};
+  if (typeof stated.max_total === 'number' && total > stated.max_total) {
+    throw new ServiceError(
+      'OVER_BUDGET',
+      `Total ₹${total} exceeds the ₹${stated.max_total} limit stated in chat`,
+      'Remove items or confirm a higher limit with the user, then preview_order again.'
+    );
+  }
+  if (Array.isArray(stated.allergens) && stated.allergens.length > 0) {
+    const statedList = stated.allergens.join(',');
+    for (const row of loaded.rows) {
+      const hit = checkAllergenBlock(statedList, row.allergens ?? []);
+      if (hit.blocked) {
+        throw new ServiceError(
+          'ALLERGEN_BLOCKED',
+          `Cannot order ${row.name}: it contains ${hit.allergens.join(', ')}, which you ruled out in chat`,
+          `Remove it with update_cart_item (quantity 0) and offer a dish without ${hit.allergens.join(', ')}.`
+        );
+      }
+    }
+  }
 
-  const orderId = uuidv4();
+  const etaMinutes = cartEtaMinutes(user, loaded);
+  if (typeof stated.within_minutes === 'number' && etaMinutes > stated.within_minutes) {
+    throw new ServiceError(
+      'ETA_EXCEEDED',
+      `Delivery ETA is ${etaMinutes} min, later than the ${stated.within_minutes} min you asked for in chat`,
+      'Offer a closer or faster restaurant, then preview_order again.'
+    );
+  }
+
+  if (conf.requires_high_value_ack) {
+    if (!acknowledgeHighValue) {
+      throw new ServiceError(
+        'HIGH_VALUE_ACK_REQUIRED',
+        `Total ₹${total} is above ₹2,000 and needs an explicit confirmation`,
+        'Ask the user to confirm, then call place_order with acknowledge_high_value=true.'
+      );
+    }
+    if (!conf.user_confirmed_at) {
+      throw new ServiceError(
+        'HIGH_VALUE_ACK_REQUIRED',
+        'This high-value confirmation has not been confirmed by the user yet',
+        'The user must confirm on the preview card (POST /api/orders/confirm stamps user_confirmed_at), then call place_order with acknowledge_high_value=true.'
+      );
+    }
+  }
+
+  const addressSnapshot = user.address || `${user.city || 'Unknown'} (eval)`;
+
+  const orderId = crypto.randomUUID();
   const inserted = await query<{ id: string }>(
     `INSERT INTO orders (id, user_id, restaurant_id, items, subtotal, delivery_fee, tax, total, address_snapshot, placed_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now()) RETURNING id`,
@@ -300,9 +401,9 @@ export async function placeOrder(
       JSON.stringify(
         loaded.items.map((i) => ({ dish_id: i.dish_id, name: i.name, quantity: i.quantity, price: i.price }))
       ),
-      totals.subtotal,
-      totals.delivery_fee,
-      totals.tax,
+      subtotal,
+      delivery_fee,
+      tax,
       total,
       addressSnapshot,
     ]
@@ -313,6 +414,65 @@ export async function placeOrder(
   await query(`DELETE FROM carts WHERE user_id = $1`, [userId]);
 
   return { order_id: inserted[0].id, status: 'PLACED', eta_minutes: etaMinutes, total };
+}
+
+export interface ConfirmResult {
+  confirmation_id: string;
+  confirmed_at: string;
+  requires_high_value_ack: boolean;
+  total: number;
+}
+
+// Stamps the server-side proof that the human clicked Confirm on the preview
+// card. placeOrder refuses a high-value order without it, so the model can
+// never assert the confirmation itself — only the browser can.
+export async function confirmUserConfirmation(
+  userId: string,
+  confirmationId: string
+): Promise<ConfirmResult> {
+  await requireUser(userId);
+
+  const confs = await query<{
+    id: string;
+    user_id: string;
+    total: number;
+    requires_high_value_ack: boolean;
+    expires_at: Date;
+    used_at: Date | null;
+    user_confirmed_at: Date | null;
+  }>(
+    `SELECT id, user_id, total, requires_high_value_ack, expires_at, used_at, user_confirmed_at
+       FROM confirmations WHERE id = $1`,
+    [confirmationId]
+  );
+  const conf = confs[0];
+
+  if (!conf || conf.user_id !== userId || conf.used_at) {
+    throw new ServiceError(
+      'CONFIRMATION_INVALID',
+      'That confirmation id is not valid for this order',
+      'Call preview_order again to get a fresh confirmation id.'
+    );
+  }
+  if (conf.expires_at.getTime() < Date.now()) {
+    throw new ServiceError(
+      'CONFIRMATION_EXPIRED',
+      'That confirmation expired (previews last 5 minutes)',
+      'Call preview_order again to get a fresh confirmation id.'
+    );
+  }
+
+  const confirmedAt = conf.user_confirmed_at ?? new Date();
+  if (!conf.user_confirmed_at) {
+    await query(`UPDATE confirmations SET user_confirmed_at = now() WHERE id = $1`, [conf.id]);
+  }
+
+  return {
+    confirmation_id: conf.id,
+    confirmed_at: confirmedAt.toISOString(),
+    requires_high_value_ack: conf.requires_high_value_ack,
+    total: conf.total,
+  };
 }
 
 export interface TrackResult {

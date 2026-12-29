@@ -1,39 +1,4 @@
-import bcrypt from 'bcryptjs';
-
-function uuidv4(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c: string) {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
-
-// Normalize allergen from user input to canonical form
-export function normalizeAllergen(allergen: string): string | null {
-  const normalized = allergen.toLowerCase().trim();
-  const mapping: Record<string, string> = {
-    'peanuts': 'peanut',
-    'peanut': 'peanut',
-    'tree nuts': 'tree_nut',
-    'tree nut': 'tree_nut',
-    'nuts': 'peanut+tree_nut',
-    'milk': 'dairy',
-    'lactose': 'dairy',
-    'paneer': 'dairy',
-    'wheat': 'gluten',
-    'gluten': 'gluten',
-    'soy': 'soy',
-    'soya': 'soy',
-    'shellfish': 'shellfish',
-    'prawn': 'shellfish',
-    'shrimp': 'shellfish',
-    'crab': 'shellfish',
-    'egg': 'egg',
-  };
-  if (mapping[normalized]) return mapping[normalized];
-  if (['dairy', 'gluten', 'soy', 'peanut', 'tree_nut', 'egg', 'shellfish'].includes(normalized)) return normalized;
-  return null;
-}
+import { normalizeAllergen } from './allergens';
 
 // Normalize diet from user input
 export function normalizeDiet(diet: string): string | null {
@@ -59,8 +24,16 @@ export function checkAllergenBlock(userAllergens: string, dishAllergens: string[
 
   for (const userAlt of userAllergenList) {
     const canonical = normalizeAllergen(userAlt);
-    if (!canonical) continue;
-    // "nuts" normalizes to peanut+tree_nut — ambiguous means both, safety first.
+    if (!canonical) {
+      // Fail closed: a token we cannot canonicalise may be a serious allergen
+      // ("sesame" is not in our vocabulary) and we cannot prove this dish is
+      // free of it, so we refuse to serve the dish. Writers (signup, profile,
+      // eval token) drop unknown tokens at write time, so this only fires on
+      // legacy or corrupt data — exactly when we must be conservative.
+      return { blocked: true, allergens: [userAlt] };
+    }
+    // A canonical token may be a composite ("nuts" → "peanut+tree_nut"):
+    // ambiguous means both, safety first.
     const candidates = canonical.split('+');
     for (const candidate of candidates) {
       if (dishAllergens.includes(candidate)) blocked.push(candidate);
@@ -113,16 +86,6 @@ export function checkCartRestaurantConflict(currentRestaurantId: string | null, 
   return { conflict: false, currentRestaurant: currentRestaurantId, newRestaurant: newRestaurantId };
 }
 
-// Budget check
-// total: order total, budget: profile budget or eval budget
-export function budgetCheck(total: number, budget: number | null): { overBudget: boolean; message: string } | null {
-  if (budget === null || budget <= 0) return null;
-  if (total > budget) {
-    return { overBudget: true, message: `Total ₹${total} exceeds your budget of ₹${budget}` };
-  }
-  return { overBudget: false, message: `Within budget ₹${budget - total} remaining` };
-}
-
 // High-value acknowledgment check (₹2,000 threshold)
 // requiresAck: whether the preview set requires_high_value_ack
 // ackProvided: whether place_order has acknowledge_high_value=true
@@ -131,40 +94,6 @@ export function highValueAckCheck(requiresAck: boolean, ackProvided: boolean): {
     return { ackRequired: true, error: 'HIGH_VALUE_ACK_REQUIRED' };
   }
   return { ackRequired: false, error: '' };
-}
-
-// Confirmation validity check
-// confirmationId: the id from preview_order
-// userId: current user
-// cartHash: current cart hash (e.g., sorted dish ids + quantities)
-// cartTotal: current cart total
-export function confirmationValidCheck(
-  confirmationId: string,
-  userId: string,
-  cartHash: string,
-  cartTotal: number,
-  confirmationExpiresAt: Date,
-  currentTime: Date = new Date()
-): { valid: boolean; error: string } {
-  // Check if confirmation exists and belongs to user (simulated - in real code, query DB)
-  // Check if unused (used_at is null)
-  // Check if expired (5 min expiry)
-  // Check if cart hash + total match
-  const minutesElapsed = (currentTime.getTime() - confirmationExpiresAt.getTime()) / (1000 * 60);
-  
-  if (minutesElapsed > 5) {
-    return { valid: false, error: 'CONFIRMATION_EXPIRED' };
-  }
-  
-  // In real implementation, would query confirmations table for:
-  // - confirmation exists
-  // - confirmation.user_id = userId
-  // - confirmation.used_at IS NULL
-  // - confirmation.cart_hash matches
-  // - confirmation.total matches cartTotal
-  
-  // For now, simulate valid confirmation
-  return { valid: true, error: '' };
 }
 
 // Cancel window check

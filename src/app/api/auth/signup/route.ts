@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { signup, normalizeAllergen, normalizeDiet } from '@/lib/services/auth';
+import { signup, normalizeDiet } from '@/lib/services/auth';
+import { normalizeAllergens } from '@/lib/services/allergens';
 import { query } from '@/lib/db';
 
 export async function POST(request: Request) {
@@ -19,13 +20,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid diet' }, { status: 400 });
     }
 
-    const canonicalAllergens = [
-      ...new Set(
-        (Array.isArray(allergens) ? allergens : [])
-          .map((a: unknown) => normalizeAllergen(String(a)))
-          .filter((a: string | null): a is string => a !== null)
-      ),
-    ];
+    // "nuts" is stored as its parts (peanut, tree_nut) so nothing downstream
+    // ever has to re-normalise a composite.
+    const canonicalAllergens = normalizeAllergens(
+      Array.isArray(allergens) ? allergens.map((a: unknown) => String(a)) : []
+    );
 
     const validCity = typeof city === 'string' && city.length > 0 ? city : 'Mumbai';
 

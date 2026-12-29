@@ -170,8 +170,32 @@ export const TOOL_DEFS: ToolDef[] = [
   {
     name: 'preview_order',
     description:
-      'Re-validate the cart (allergens, diet, restaurant open) and create a 5-minute confirmation bound to this exact cart. Returns the server-generated summary, total, ETA, warnings and confirmation_id. ALWAYS call this and get explicit user approval before place_order. If total exceeds ₹2,000, requires_high_value_ack=true — the user must confirm again.',
-    input: z.object({}),
+      'Re-validate the cart (allergens, diet, restaurant open) and create a 5-minute confirmation bound to this exact cart. Returns the server-generated summary, total, ETA, warnings and confirmation_id. ALWAYS call this and get explicit user approval before place_order. If total exceeds ₹2,000, requires_high_value_ack=true — the user must confirm again. Pass any limit the user stated in chat (budget cap, allergens to avoid, deadline) as stated_* so the server re-checks it at place_order.',
+    input: z.object({
+      stated_max_total: omitNull(
+        z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe('Chat-stated budget cap for this order in ₹ (e.g. "under ₹300" → 300); re-checked against the final total at place_order')
+      ),
+      stated_allergens: omitNull(
+        z
+          .array(z.string())
+          .max(10)
+          .optional()
+          .describe('Allergens the user ruled out in chat for this order (e.g. "no peanuts"); re-checked against every dish at place_order')
+      ),
+      stated_within_minutes: omitNull(
+        z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe('Chat-stated delivery deadline in minutes; re-checked against the computed ETA at place_order')
+      ),
+    }),
     output: {
       confirmation_id: z.string(),
       expires_at: z.string(),
@@ -191,7 +215,12 @@ export const TOOL_DEFS: ToolDef[] = [
         warnings: warningShape,
       }),
     },
-    run: async (user) => (await previewOrder(user.id)) as unknown as ToolData,
+    run: async (user, args) =>
+      (await previewOrder(user.id, {
+        max_total: args.stated_max_total as number | undefined,
+        allergens: args.stated_allergens as string[] | undefined,
+        within_minutes: args.stated_within_minutes as number | undefined,
+      })) as unknown as ToolData,
   },
   {
     name: 'place_order',

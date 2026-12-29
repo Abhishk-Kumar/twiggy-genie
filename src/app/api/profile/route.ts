@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { requireUser, unauthorized } from '@/lib/api-auth';
 import { query } from '@/lib/db';
-import { normalizeDiet, normalizeAllergen, allergensToString } from '@/lib/services/auth';
+import { normalizeDiet, allergensToString } from '@/lib/services/auth';
+import { normalizeAllergens } from '@/lib/services/allergens';
 
 export const runtime = 'nodejs';
 
@@ -58,10 +59,9 @@ export async function PATCH(request: Request) {
     if (!Array.isArray(body.allergens)) {
       return NextResponse.json({ error: 'allergens must be an array' }, { status: 400 });
     }
-    const canonical = body.allergens
-      .map((a) => normalizeAllergen(String(a)))
-      .filter((a): a is string => a !== null);
-    push('allergens', [...new Set(canonical)].join(','));
+    // Written as a real array (users.allergens is TEXT[]): "nuts" is stored
+    // as its parts so nothing downstream re-normalises a composite.
+    push('allergens', normalizeAllergens(body.allergens.map((a: unknown) => String(a))));
   }
 
   if (body.city !== undefined) {

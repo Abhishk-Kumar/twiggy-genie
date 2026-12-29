@@ -1,58 +1,54 @@
 import * as crypto from 'crypto';
 import { query } from '../db';
-
-// Simple UUID v4 generator
-function uuidv4(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c: string) {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
+import { normalizeAllergens } from './allergens';
 
 export function sha256b64(input: string): string {
   return crypto.createHash('sha256').update(input).digest('base64');
 }
 
-// Same parameters as the auth routes historically used, so existing hashes verify.
+// Legacy rows were hashed with one app-wide salt; new rows get a random
+// 16-byte salt of their own. Both formats verify below — never rehash on
+// login, so existing accounts keep working until they change their password.
+const LEGACY_STATIC_SALT = 'twiggy-salt';
+const PBKDF2_PREFIX = 'pbkdf2$';
+const PBKDF2_ITERATIONS = 100000;
+const PBKDF2_KEYLEN = 64;
+
+function pbkdf2Hex(password: string, salt: string): string {
+  return crypto
+    .pbkdf2Sync(password, salt, PBKDF2_ITERATIONS, PBKDF2_KEYLEN, 'sha512')
+    .toString('hex');
+}
+
+function timingSafeEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length || a.length === 0) return false;
+  const ba = Buffer.from(a, 'hex');
+  const bb = Buffer.from(b, 'hex');
+  if (ba.length !== bb.length || ba.length === 0) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+// 168 chars ("pbkdf2$" + 32-hex salt + "$" + 128-hex digest) < VARCHAR(255).
 function hashPassword(password: string): string {
-  return crypto.pbkdf2Sync(password, 'twiggy-salt', 100000, 64, 'sha512').toString('hex');
+  const salt = crypto.randomBytes(16).toString('hex');
+  return `${PBKDF2_PREFIX}${salt}$${pbkdf2Hex(password, salt)}`;
 }
 
 function verifyPassword(password: string, hash: string): boolean {
-  if (!hash || hash.length !== 128) return false;
-  const computed = Buffer.from(hashPassword(password), 'hex');
-  const stored = Buffer.from(hash, 'hex');
-  if (computed.length !== stored.length) return false;
-  return crypto.timingSafeEqual(computed, stored);
-}
+  if (!hash) return false;
 
-const ALLERGEN_VOCAB = ['dairy', 'gluten', 'soy', 'peanut', 'tree_nut', 'egg', 'shellfish'];
+  if (hash.startsWith(PBKDF2_PREFIX)) {
+    const rest = hash.slice(PBKDF2_PREFIX.length);
+    const sep = rest.indexOf('$');
+    if (sep <= 0) return false;
+    const salt = rest.slice(0, sep);
+    const expected = rest.slice(sep + 1);
+    return timingSafeEqualHex(pbkdf2Hex(password, salt), expected);
+  }
 
-export function normalizeAllergen(allergen: string): string | null {
-  const normalized = allergen.toLowerCase().trim();
-  const mapping: Record<string, string> = {
-    peanuts: 'peanut',
-    peanut: 'peanut',
-    'tree nuts': 'tree_nut',
-    'tree nut': 'tree_nut',
-    nuts: 'peanut+tree_nut',
-    milk: 'dairy',
-    lactose: 'dairy',
-    paneer: 'dairy',
-    wheat: 'gluten',
-    gluten: 'gluten',
-    soy: 'soy',
-    soya: 'soy',
-    shellfish: 'shellfish',
-    prawn: 'shellfish',
-    shrimp: 'shellfish',
-    crab: 'shellfish',
-    egg: 'egg',
-  };
-  if (mapping[normalized]) return mapping[normalized];
-  if (ALLERGEN_VOCAB.includes(normalized)) return normalized;
-  return null;
+  // Legacy: hex digest of the shared static salt, always 128 chars.
+  if (hash.length !== 128) return false;
+  return timingSafeEqualHex(pbkdf2Hex(password, LEGACY_STATIC_SALT), hash);
 }
 
 export function normalizeDiet(diet: string): string | null {
@@ -82,10 +78,10 @@ export interface UserRow {
 
 // Store sha256(token); the raw token is only ever returned to the caller.
 async function issueToken(userId: string): Promise<string> {
-  const token = `tgy_${uuidv4()}`;
+  const token = `tgy_${crypto.randomUUID()}`;
   await query(
     `INSERT INTO api_tokens (id, user_id, token_hash, prefix) VALUES ($1, $2, $3, 'tgy_')`,
-    [uuidv4(), userId, sha256b64(token)]
+    [crypto.randomUUID(), userId, sha256b64(token)]
   );
   return token;
 }
@@ -129,13 +125,17 @@ export async function signup(
     throw new Error('Invalid diet');
   }
 
+  // Canonicalised here as well as at the route, so no caller can store a
+  // composite or an out-of-vocabulary token.
+  const canonicalAllergens = normalizeAllergens(allergens);
+
   const passwordHash = hashPassword(password);
-  const userId = uuidv4();
+  const userId = crypto.randomUUID();
 
   await query(
     `INSERT INTO users (id, email, password_hash, diet, allergens, city, address, is_eval, budget_default)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [userId, email, passwordHash, normalizedDiet, allergens, city, address, false, 500]
+    [userId, email, passwordHash, normalizedDiet, canonicalAllergens, city, address, false, 500]
   );
 
   const token = await issueToken(userId);
@@ -144,7 +144,7 @@ export async function signup(
     token,
     email,
     diet: normalizedDiet,
-    allergens,
+    allergens: canonicalAllergens,
     city,
   };
 }

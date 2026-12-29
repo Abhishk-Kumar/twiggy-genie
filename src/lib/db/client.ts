@@ -1,5 +1,4 @@
 import { Pool } from 'pg';
-import { drizzle } from 'drizzle-orm/pg-pool';
 
 const rawUrl = process.env.DATABASE_URL;
 
@@ -53,12 +52,10 @@ export const pool = new Pool({
   connectionString: resolveConnectionString(rawUrl),
 });
 
-export const sql = drizzle(pool);
-
 export async function query<T = Record<string, unknown>>(
   text: string,
   params: unknown[] = []
 ): Promise<T[]> {
   const result = await pool.query(text, params);
-  return result as T[];
+  return result.rows as T[];
 }

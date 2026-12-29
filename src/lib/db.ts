@@ -57,5 +57,5 @@ export async function query<T = Record<string, unknown>>(
   params: unknown[] = []
 ): Promise<T[]> {
   const result = await pool.query(text, params);
-  return result as T[];
+  return result.rows as T[];
 }

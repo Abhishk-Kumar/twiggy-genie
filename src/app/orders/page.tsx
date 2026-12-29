@@ -4,15 +4,92 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { authFetch, clearToken, fetchMe } from "@/lib/auth-client";
 
+interface OrderItem {
+  name: string;
+  quantity: number;
+  price: number;
+}
+
 interface OrderRow {
   order_id: string;
   restaurant: string;
-  items: Array<{ name: string; quantity: number; price: number }>;
+  items: OrderItem[];
   total: number;
   status: string;
   eta_minutes: number;
   placed_at: string;
   address: string;
+}
+
+// `orders.items` is stored as TEXT in Postgres, so the API can hand back a JSON
+// string instead of an array. Normalise it (and every other field) so a single
+// odd row can never throw during render and take the whole page down.
+function normalizeItems(raw: unknown): OrderItem[] {
+  let value = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(value)) return [];
+
+  const items: OrderItem[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") continue;
+    const record = entry as Record<string, unknown>;
+    const name = typeof record.name === "string" ? record.name.trim() : "";
+    if (!name) continue;
+
+    const quantity = Number(record.quantity);
+    const price = Number(record.price);
+    items.push({
+      name,
+      quantity: Number.isFinite(quantity) && quantity > 0 ? Math.trunc(quantity) : 1,
+      price: Number.isFinite(price) && price > 0 ? price : 0,
+    });
+  }
+  return items;
+}
+
+function formatPlacedAt(raw: unknown): string {
+  const date = raw instanceof Date ? raw : new Date(String(raw ?? ""));
+  if (Number.isNaN(date.getTime())) return "—";
+  try {
+    return date.toLocaleString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return date.toISOString().slice(0, 16).replace("T", " ");
+  }
+}
+
+function toOrderRow(raw: unknown): OrderRow | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+
+  const orderId = typeof row.order_id === "string" ? row.order_id.trim() : "";
+  if (!orderId) return null;
+
+  const total = Number(row.total);
+  const eta = Number(row.eta_minutes);
+  const status = typeof row.status === "string" && row.status.trim() ? row.status : "PLACED";
+
+  return {
+    order_id: orderId,
+    restaurant:
+      typeof row.restaurant === "string" && row.restaurant.trim() ? row.restaurant : "Restaurant",
+    items: normalizeItems(row.items),
+    total: Number.isFinite(total) ? total : 0,
+    status,
+    eta_minutes: Number.isFinite(eta) && eta > 0 ? Math.trunc(eta) : 0,
+    placed_at: row.placed_at == null ? "" : String(row.placed_at),
+    address: typeof row.address === "string" ? row.address : "",
+  };
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -30,19 +107,26 @@ export default function OrdersPage() {
   const [authed, setAuthed] = useState<boolean | null>(null);
 
   const load = useCallback(async () => {
-    const me = await fetchMe();
-    if (!me) {
-      setAuthed(false);
-      return;
-    }
-    setAuthed(true);
-    const res = await authFetch("/api/orders");
-    if (!res.ok) {
+    setError(null);
+    try {
+      const me = await fetchMe();
+      if (!me) {
+        setAuthed(false);
+        return;
+      }
+      setAuthed(true);
+      const res = await authFetch("/api/orders");
+      if (!res.ok) {
+        setError("Could not load orders");
+        return;
+      }
+      const data: unknown = await res.json();
+      const list = (data as { orders?: unknown } | null)?.orders;
+      const rows = Array.isArray(list) ? list : [];
+      setOrders(rows.map(toOrderRow).filter((row): row is OrderRow => row !== null));
+    } catch {
       setError("Could not load orders");
-      return;
     }
-    const data = await res.json();
-    setOrders(data.orders ?? []);
   }, []);
 
   useEffect(() => {
@@ -137,8 +221,8 @@ export default function OrdersPage() {
                   </span>
                 </div>
                 <ul className="mt-2 text-sm text-ink-soft space-y-0.5">
-                  {o.items.map((i) => (
-                    <li key={i.name} className="flex justify-between gap-3">
+                  {o.items.map((i, index) => (
+                    <li key={`${i.name}-${index}`} className="flex justify-between gap-3">
                       <span>
                         <span className="font-mono">{i.quantity}×</span> {i.name}
                       </span>
@@ -148,15 +232,8 @@ export default function OrdersPage() {
                 </ul>
                 <div className="mt-3 pt-2.5 border-t border-line flex flex-wrap items-baseline justify-between gap-2 text-xs text-ink-soft">
                   <span className="font-mono">#{o.order_id.slice(0, 8)}</span>
-                  <span className="font-mono">
-                    {new Date(o.placed_at).toLocaleString("en-IN", {
-                      day: "2-digit",
-                      month: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                  {o.status !== "CANCELLED" && o.status !== "DELIVERED" && (
+                  <span className="font-mono">{formatPlacedAt(o.placed_at)}</span>
+                  {o.status !== "CANCELLED" && o.status !== "DELIVERED" && o.eta_minutes > 0 && (
                     <span className="font-mono">{o.eta_minutes} min left</span>
                   )}
                   <span className="font-mono text-sm font-semibold text-ink">₹{o.total}</span>

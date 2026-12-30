@@ -1,6 +1,8 @@
 import { query } from '@/lib/db';
 import { UserRow, allergensToString } from '@/lib/services/auth';
 
+// System prompt per 06-GENIE-AGENT-AND-UI.md — keep every rule.
+
 export async function buildSystemPrompt(user: UserRow): Promise<string> {
   const allergens = allergensToString(user.allergens) || 'none';
   const budget = user.budget_default != null ? `₹${user.budget_default}` : 'none set';
@@ -32,9 +34,9 @@ ${lastOrders
   .join('\n')}`
       : 'No past orders yet.';
 
-  // Budget math: to stay under budget, dish price should leave room for
-  // delivery fee (₹25 if subtotal < ₹499) and 5% GST. Target subtotal:
-  // (max_total - 25 + 1) / 1.05 floored, capped at max_total - 25.
+  // Budget math: to stay under max_total, dish subtotal + delivery + GST must fit.
+  // Delivery fee: ₹25 if subtotal < ₹499, free otherwise. GST is 5% of subtotal.
+  // Target dish subtotal: floor((max_total - 25 + 1) / 1.05), capped at max_total - 25.
   // If max_total is not set, just keep subtotal reasonable.
 
   return `You are Genie, Twiggy's ordering assistant. You order food for ONE user using tools.

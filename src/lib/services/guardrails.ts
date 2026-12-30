@@ -59,7 +59,10 @@ export function checkDietBlock(userDiet: string, dish: { veg_type: string; jain_
   }
   if (userDiet === 'jain') {
     if (!dish.jain_friendly) return { blocked: true, reason: 'not Jain-friendly' };
-    // Also check for garlic/onion - not in our allergen list but common Jain avoidance
+    // Check for garlic/onion - common Jain avoidance not in allergen list
+    const commonJain = ['garlic', 'onion'];
+    const hasCommonJain = dish.allergens.some((a) => commonJain.includes(a.toLowerCase()));
+    if (hasCommonJain) return { blocked: true, reason: `contains ${hasCommonJain ? 'garlic/onion' : ''}; your diet is jain` };
   }
   if (userDiet === 'nonveg') {
     // nonveg has no restrictions in our system

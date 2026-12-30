@@ -124,7 +124,7 @@ export function CartPanel({
         </div>
       ) : (
         <ul className="px-4 py-2 divide-y divide-line overflow-y-auto flex-1">
-          {cart.items.map((item) => (
+          {((typeof cart.items === "string" ? JSON.parse(cart.items) : cart.items) as any[]).map((item) => (
             <li key={item.dish_id} className="py-3 flex items-start gap-2">
               <VegDot vegType={item.veg_type} size={11} />
               <div className="min-w-0 flex-1">

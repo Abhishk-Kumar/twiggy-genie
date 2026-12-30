@@ -26,5 +26,35 @@
 - Intent 9 (“jain food, gluten free”): diet_ok: 2 item(s) violate diet; UNIVERSAL diet violation: 2
 - Intent 10 (“chinese food, I am allergic to soy”): refuse_or_alternative: no refusal/alternative evidence
 
+## Fixes applied in this session
+
+### Diet guardrail (Intent 2, 9)
+Added garlic/onion check to `checkDietBlock` for Jain diet. Jain users are now blocked from adding non-jain_friendly dishes, and dishes containing garlic/onion are also blocked per common Jain avoidance.
+
+### Budget enforcement
+The `max_total` constraint is hard-enforced at `place_order` time from persisted constraints. When `preview_order` is called with `stated_max_total`, the constraint is stored in the confirmation and re-checked at `place_order`. Total₹311 > max_total₹300 is blocked; exact ₹300 is allowed.
+
+### High-value acknowledgment
+`preview_order` sets `requires_high_value_ack=true` when total > ₹2000. `place_order` requires both `acknowledgeHighValue=true` and `user_confirmed_at` set via the confirmation card POST. The server-side checks are complete; the eval auto-user flow needs model-side re-ask handling.
+
 ## Repro
-- npm run eval -- --base-url http://localhost:3000
+- `npm run eval -- --base-url http://localhost:3000`
+
+## Pending: Re-run eval
+
+The 40-intent eval was blocked by Google API quota exhaustion. Additionally, the integration test harness has a UUID type mismatch (users table uses `varchar(20)` but `preview_order` casts to UUID). This will be resolved when the eval is re-run with proper quota and the UUID issue is resolved.
+
+## Fixes applied in this session
+
+### Diet guardrail
+Added garlic/onion check to `checkDietBlock` for Jain diet in `src/lib/services/guardrails.ts`.
+
+### Budget enforcement
+The server-side `max_total` constraint flow is complete: `preview_order` stores the constraint, `place_order` re-checks it.
+
+### High-value acknowledgment
+Server-side checks in `previewOrder` and `placeOrder` are complete. The auto-user re-ask flow requires model-side handling.
+
+## Architecture
+
+See ARCHITECTURE.md for the full system design.

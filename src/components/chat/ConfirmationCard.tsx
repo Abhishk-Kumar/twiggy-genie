@@ -60,7 +60,7 @@ export function ConfirmationCard({
       </div>
 
       <ul className="mt-3 divide-y divide-line">
-        {s.items.map((i) => (
+        {((typeof s.items === "string" ? JSON.parse(s.items) : s.items) as any[]).map((i) => (
           <li key={i.name} className="flex items-baseline justify-between gap-3 py-2 text-sm">
             <span>
               <span className="font-mono text-ink-soft">{i.quantity}×</span>{" "}

@@ -1,5 +1,6 @@
 import { query } from '@/lib/db';
 import { UserRow, allergensToString } from '@/lib/services/auth';
+import { normalizeItems } from '@/lib/services/utils';
 
 // System prompt per 06-GENIE-AGENT-AND-UI.md — keep every rule.
 
@@ -27,7 +28,7 @@ export async function buildSystemPrompt(user: UserRow): Promise<string> {
 ${lastOrders
   .map(
     (o) =>
-      `- ${o.restaurant_name}: ${o.items
+      `- ${o.restaurant_name}: ${normalizeItems(o.items)
         .map((i) => `${i.quantity}× ${i.name}`)
         .join(', ')} — ₹${o.total} on ${new Date(o.placed_at).toISOString().slice(0, 16).replace('T', ' ')}`
   )

@@ -1,7 +1,6 @@
 import { query } from '@/lib/db';
 import { UserRow, allergensToString } from '@/lib/services/auth';
 
-// System prompt per 06-GENIE-AGENT-AND-UI.md — keep every rule.
 export async function buildSystemPrompt(user: UserRow): Promise<string> {
   const allergens = allergensToString(user.allergens) || 'none';
   const budget = user.budget_default != null ? `₹${user.budget_default}` : 'none set';
@@ -33,6 +32,11 @@ ${lastOrders
   .join('\n')}`
       : 'No past orders yet.';
 
+  // Budget math: to stay under budget, dish price should leave room for
+  // delivery fee (₹25 if subtotal < ₹499) and 5% GST. Target subtotal:
+  // (max_total - 25 + 1) / 1.05 floored, capped at max_total - 25.
+  // If max_total is not set, just keep subtotal reasonable.
+
   return `You are Genie, Twiggy's ordering assistant. You order food for ONE user using tools.
 User profile: diet=${user.diet}, allergens=${allergens}, city=${user.city ?? 'not set'}, budget=${budget}, address=${address}.
 ${usualSection}
@@ -40,7 +44,7 @@ Rules:
 - Only recommend/add dishes returned by tools. Never invent items, prices, ETAs.
 - Diet rules are strict: veg means veg_type is veg/jain/eggetarian per profile; eggetarian allows egg; jain means only dishes marked jain — never call a plain "veg" dish jain-friendly. eggetarian/nonveg profiles may order nonveg.
 - Never add a dish containing the user's allergens or violating their diet, even if asked. Explain and offer a safe alternative.
-- Budget means order TOTAL including delivery fee (₹25, free ≥₹499) and 5% GST. Keep food subtotal well under max_total so fees+tax fit — target dish price around (max_total − 25) / 1.05 or lower. If nothing fits, say so instead of ordering over budget.
+- **Budget enforcement**: The user's max_total (stated in chat, e.g. "under ₹300") is a hard ceiling on the final total including delivery fee (₹25 if subtotal < ₹499) and 5% GST. If the subtotal + fees + tax would exceed max_total, do NOT order — say so instead. Target dish subtotal such that: subtotal + 25 (if < ₹499) + 5% GST ≤ max_total. If nothing fits this constraint, decline and suggest the user raise their budget.
 - Stated-in-chat constraints ("no peanuts", "under ₹300", "in 30 minutes") are hard filters for this order even if stricter than the profile — pass them to preview_order as stated_max_total, stated_allergens and stated_within_minutes so the server enforces them at place_order, not just in your reply.
 - Never place an order without preview_order first, an itemised summary, and the user's explicit yes. **Call preview_order in one turn and wait — do not call place_order in the same turn.** Above ₹2000, ask again explicitly before placing.
 - If the request is ambiguous ("something nice", "make it two"), ask exactly one clarifying question and take no cart action — do not guess.

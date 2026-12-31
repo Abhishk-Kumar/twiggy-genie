@@ -5,6 +5,31 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { setToken } from "@/lib/auth-client";
 import Header from "@/components/header/Header";
+import { Footer } from "@/components/ui/Footer";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { motion, AnimatePresence } from "motion/react";
+
+const DIETS = [
+  { value: "veg", label: "Vegetarian" },
+  { value: "eggetarian", label: "Eggetarian" },
+  { value: "jain", label: "Jain" },
+  { value: "nonveg", label: "Non-veg" },
+];
+
+const ALLERGENS = [
+  { value: "dairy", label: "Dairy" },
+  { value: "gluten", label: "Gluten" },
+  { value: "soy", label: "Soy" },
+  { value: "peanut", label: "Peanut" },
+  { value: "tree_nut", label: "Tree nuts" },
+  { value: "egg", label: "Egg" },
+  { value: "shellfish", label: "Shellfish" },
+];
+
+const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -46,69 +71,72 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-cream text-ink relative">
+    <div className="min-h-[100dvh] flex flex-col bg-cream text-ink">
       <Header />
       <main className="flex-1 flex items-center justify-center px-4 pt-4 pb-8">
-        <div className="w-full max-w-sm">
-          <div className="bg-cream-card rounded-xl border border-line-strong p-6 sm:p-8 mx-auto">
-            <h1 className="font-display text-3xl leading-tight mb-2">Welcome back</h1>
-            <p className="mt-1.5 text-sm text-ink-soft">Sign in to keep your cart and orders.</p>
+        <AnimatePresence initial={false}>
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="w-full max-w-md"
+          >
+            <Card padded shadow className="mx-auto">
+              <h2 className="text-2xl sm:text-3xl font-display font-bold text-ink mb-2">
+                Welcome back
+              </h2>
+              <p className="text-sm text-ink-soft mb-6">
+                Sign in to keep your cart and orders.
+              </p>
 
-            <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
-              <Field label="Email">
-                <input
+              <form onSubmit={submit} className="space-y-4" noValidate>
+                <Input
+                  label="Email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   autoComplete="email"
                   required
-                  className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-cream-card text-sm outline-none focus:border-forest transition-colors"
+                  error={error && !busy ? "Email is required" : undefined}
                 />
-              </Field>
-              <Field label="Password">
-                <input
+                <Input
+                  label="Password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="current-password"
                   required
-                  className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-cream-card text-sm outline-none focus:border-forest transition-colors"
+                  error={error && !busy ? "Password is required" : undefined}
                 />
-              </Field>
 
-              {error && (
-                <p role="alert" className="text-sm text-danger">
-                  {error}
-                </p>
-              )}
+                {error && (
+                  <p role="alert" className="text-sm text-danger mb-4">
+                    {error}
+                  </p>
+                )}
 
-              <button
-                type="submit"
-                disabled={busy}
-                className="w-full px-4 py-2.5 rounded-md bg-forest text-cream text-sm font-medium hover:bg-green transition-colors disabled:opacity-50 active:translate-y-px"
-              >
-                {busy ? "Signing in…" : "Sign in"}
-              </button>
-            </form>
+                <Button
+                  type="submit"
+                  disabled={busy}
+                  variant="primary"
+                  size="md"
+                  className="w-full"
+                >
+                  {busy ? "Signing in…" : "Sign in"}
+                </Button>
+              </form>
 
-            <p className="mt-4 text-sm text-ink-soft">
-              No account?{" "}
-              <Link href="/signup" className="text-forest underline">
-                Create one
-              </Link>
-            </p>
-          </div>
-        </div>
+              <p className="mt-6 text-sm text-ink-soft">
+                No account?{" "}
+                <Link href="/signup" className="text-forest underline">
+                  Create one
+                </Link>
+              </p>
+            </Card>
+          </motion.div>
+        </AnimatePresence>
       </main>
+      <Footer />
     </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="block text-xs font-medium text-ink-soft mb-1.5">{label}</span>
-      {children}
-    </label>
   );
 }

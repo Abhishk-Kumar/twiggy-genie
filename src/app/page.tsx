@@ -1,303 +1,406 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import { motion, AnimatePresence } from "motion/react";
+import { Button } from "@/components/ui/Button";
+import { Card, Badge } from "@/components/ui/Card";
 import Header from "@/components/header/Header";
+import { Footer } from "@/components/ui/Footer";
+import Link from "next/link";
 
-// ---- Premium theme classes (from globals.css) ----
-// See globals.css for: --cream, --forest, --saffron, --ink, --paper, --line,
-// .font-display, .font-ui, .text-*, .fadeUp, .fadeIn, .drift, .stream-caret,
-// .intersect, etc.
+const PROMPT_CHIPS = [
+  "Spicy vegetarian under ₹300, no peanuts",
+  "Show me the menu for Dosa Junction",
+  "Add two paneer tikka to my cart",
+];
 
-/* ==========================================================================
-   Landing page — premium restaurant-menu aesthetic
-   Asymmetric two-column hero, arch-framed food image, interactive prompt chips,
-   uneven guardrail bento grid, how it works with editorial numerals.
-   Motion: line-by-line headline reveal, drifting dish cards, scroll reveals,
-   chips typing into input. All keyframes defined in globals.css.
-   Respects prefers-reduced-motion. Content visible if JS fails.
-   ========================================================================== */
+const GUARDRAIL_TABS = [
+  {
+    id: "allergen",
+    title: "Allergen block",
+    request: "“Add two satay skewers to my cart”",
+    reply:
+      "That contains peanut, which is on your allergen list — I’ve blocked it. Here’s a safe alternative: paneer tikka (no peanut).",
+    code: "ALLERGEN_BLOCKED",
+  },
+  {
+    id: "diet",
+    title: "Diet block",
+    request: "“Add a chicken burger to my cart”",
+    reply:
+      "Your diet is set to veg, so non-veg items are refused — server-side, not by the model’s good intentions. Try paneer tikka instead.",
+    code: "DIET_BLOCKED",
+  },
+  {
+    id: "budget",
+    title: "Budget block",
+    request: "“Order the ₹3,500 thali”",
+    reply:
+      "That would put you over your ₹2,000 budget. Over ₹2,000 needs a second confirmation — would you like to raise your budget or pick something under ₹2,000?",
+    code: "OVER_BUDGET",
+  },
+];
+
+const HOW_IT_WORKS_STEPS = [
+  {
+    num: "01",
+    title: "Search",
+    desc:
+      "Dish or restaurant — results carry veg flags, allergens and ratings.",
+    icon: "🔍",
+  },
+  {
+    num: "02",
+    title: "Preview",
+    desc:
+      "A 5-minute confirmation bound to the exact cart and total.",
+    icon: "🧾",
+  },
+  {
+    num: "03",
+    title: "Confirm",
+    desc:
+      "You approve the itemised total; the model cannot skip this.",
+    icon: "✅",
+  },
+  {
+    num: "04",
+    title: "Track",
+    desc:
+      "Status is computed from time: placed → preparing → out → delivered.",
+    icon: "📦",
+  },
+];
+
+const UNDER_HOOD_STEPS = [
+  { label: "You", sub: "Chat in plain language" },
+  { label: "Genie", sub: "AI ordering agent" },
+  { label: "Tools / MCP", sub: "Catalogue, cart, orders" },
+  { label: "Guardrails", sub: "Enforced in code" },
+  { label: "Postgres", sub: "Cart, orders, confirmations" },
+];
 
 export default function LandingPage() {
-  /* Guardrails data — real app labels, kept exactly as the app uses them */
-  const GUARDS = [
-    {
-      title: "Allergens",
-      code: "ALLERGEN_BLOCKED",
-      body:
-        "Peanut on your profile? Dishes containing peanut never reach the cart — checked at add, preview and place.",
-    },
-    {
-      title: "Diet",
-      code: "DIET_BLOCKED",
-      body:
-        "Veg means veg. Non-veg items are refused server-side, not by the model's good intentions.",
-    },
-    {
-      title: "Budget",
-      code: "OVER_BUDGET",
-      body:
-        "Cart totals are computed in rupees: subtotal, delivery fee, GST. Over budget is a warning; over ₹2,000 needs a second confirmation.",
-    },
-  ];
-
-  /* Prompt chips for the hero input — real app data */
-  const promptChips = [
-    "Spicy vegetarian under ₹300, no peanuts",
-    "Show me the menu for Dosa Junction",
-    "Add two paneer tikka to my cart",
-  ];
-
-  /* State */
-  const [input, setInput] = useState("");
+  const [activeTab, setActiveTab] = useState(GUARDRAIL_TABS[0].id);
+  const [demoStep, setDemoStep] = useState(0);
   const router = useRouter();
+  const demoRef = useRef<HTMLDivElement>(null);
 
-  /* Chip click types the chip text into the input */
-  const handleChipClick = (chip: string) => {
-    setInput(chip);
-  };
+  const DEMO_SCRIPT = [
+    {
+      role: "user",
+      text: "Spicy vegetarian under ₹300, no peanuts",
+    },
+    {
+      role: "assistant",
+      text: "Searching dishes · “spicy vegetarian under ₹300, no peanuts”",
+    },
+    {
+      role: "assistant",
+      text: "Found 2 dishes",
+      dishes: true,
+    },
+    {
+      role: "assistant",
+      text: "Preview ready · ₹280",
+      preview: true,
+    },
+    {
+      role: "assistant",
+      text: "Yes, place order",
+      confirm: true,
+    },
+    {
+      role: "system",
+      text: "Order placed · tracking started",
+      tracking: true,
+    },
+  ];
 
-  /* Form submit: navigate to /chat with message prefilled, no auto-send */
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setDemoStep((s) => (s + 1) % DEMO_SCRIPT.length);
+    }, 2600);
+    return () => clearInterval(timer);
+  }, []);
+
+  const current = DEMO_SCRIPT[demoStep];
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = input.trim();
-    if (!trimmed) return;
-    router.push("/chat?msg=" + encodeURIComponent(trimmed));
+    const trimmed = (e.target as HTMLFormElement).elements.namedItem(
+      "msg"
+    ) as HTMLTextAreaElement | null;
+    if (!trimmed || !trimmed.value.trim()) return;
+    router.push("/chat?msg=" + encodeURIComponent(trimmed.value.trim()));
+    trimmed.value = "";
   };
-
-  /* Scroll reveal using IntersectionObserver */
-  useEffect(() => {
-    const observes = document.querySelectorAll(".reveal-on-scroll");
-    observes.forEach((el) => {
-      const io = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add("visible");
-            }
-          });
-        },
-        { threshold: 0.1 }
-      );
-      io.observe(el);
-    });
-  }, []);
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-cream text-ink relative" style={{ overflowX: "hidden" }}>
       <Header />
-      {/* Main content */}
       <main className="flex-1">
-        {/* ======================================================================
-           Hero section — asymmetric two-column layout with interactive chips
-           ====================================================================== */}
-        <section className="max-w-7xl mx-auto px-4 pt-16 sm:pt-24 pb-16 relative">
-          <div className="flex flex-col sm:flex-row gap-8 items-start sm:items-center">
-
-            {/* LEFT COLUMN: headline + interactive input */ }
-            <div className="flex-1 sm:pr-8">
-              {/* Subtitle */}
-              <p
-                className="font-mono text-xs uppercase tracking-widest text-marigold-deep"
-              >
+        {/* Hero */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 sm:pt-32 pb-24 relative">
+          <div className="flex flex-col sm:flex-row gap-10 items-start sm:items-center">
+            <div className="flex-1 sm:pr-12">
+              <p className="font-mono text-xs uppercase tracking-widest text-marigold-deep mb-4">
                 ordering agent · mcp server · guardrails
               </p>
-
-              {/* Headline — large Fraunces, "exactly" in italic, word-reveal */}
-              <h1
-                className="mt-4 font-display text-5xl sm:text-6xl leading-[1.1] max-w-xl fadeIn word-reveal"
-              >
-                Order <i>exactly</i> what you love — within budget, allergen-free.
+              <h1 className="text-5xl sm:text-6xl font-display font-bold leading-[1.1] text-ink mb-6 max-w-xl">
+                Order <span className="italic">exactly</span> what you love — within budget, allergen-free.
               </h1>
-
-              {/* Order input with interactive prompt chips */}
-              <form
-                onSubmit={handleSubmit}
-                className="mt-6 flex flex-col gap-3"
-              >
-                {/* Input field + Send button on one row */}
-                <div className="flex gap-2">
-                  <textarea
-                    placeholder="Ask Genie — dish, craving, budget…"
-                    rows={1}
-                    className="flex-1 rounded-lg border border-line bg-cream-card p-3 text-sm leading-relaxed outline-none"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                  />
-                  <button
-                    type="submit"
-                    className="shrink-0 rounded-lg bg-forest text-cream px-4 py-3 text-sm font-medium hover:bg-green transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    Send
-                  </button>
-                </div>
-
-                {/* Prompt chips — clicking types into input */}
-                <div className="flex flex-wrap gap-2">
-                  {promptChips.map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      className="rounded-md border border-line bg-cream-card px-3 py-1.5 text-sm font-medium hover:border-forest hover:text-forest transition-colors active:translate-y-px"
-                      onClick={() => setInput(chip)}
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
+              <p className="text-sm text-ink-soft mb-8 max-w-lg leading-relaxed">
+                Genie searches, checks allergens and budget, and only orders
+                after you confirm the preview. Vegetarian-first, allergen-safe,
+                budget-enforced in code.
+              </p>
+              <form onSubmit={handleSubmit} className="mb-6 flex flex-col sm:flex-row gap-3">
+                <input
+                  name="msg"
+                  type="text"
+                  placeholder="Ask Genie — dish, craving, budget…"
+                  className="flex-1 rounded-md border border-line-strong bg-paper-card px-4 py-3 text-sm outline-none focus:border-forest focus:ring-forest/20"
+                />
+                <Button type="submit" variant="primary" size="md">
+                  Start ordering
+                </Button>
               </form>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {PROMPT_CHIPS.map((chip, i) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => router.push("/chat?msg=" + encodeURIComponent(chip))}
+                    className="rounded-md border border-line bg-paper-card px-3 py-1.5 text-sm font-medium hover:border-forest hover:text-forest transition-colors active:translate-y-[1px]"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* RIGHT COLUMN: arch-framed food image + floating dish cards */}
-            <div className="relative pt-0 sm:w-1/2">
-              {/* Arch-framed food image */}
-              <div className="relative aspect-[4/3] sm:aspect-none mb-8 sm:mb-0">
-                <div
-                  className="absolute inset-0 rounded-t-full overflow-hidden border border-line bg-cream-deep"
-                >
-                  <Image
-                    fill
-                    sizes="(max-width: 640px) 100vw, 50vw"
-                    src="/images/food-hero.jpg"
-                    alt="Assorted vegetarian dishes"
-                    className="w-full h-full object-cover"
-                  />
-                  {/* Arch frame: white gradient top */}
-                  <div
-                    className="absolute inset-0 rounded-t-full border-2 border-white/20 pointer-events-none"
-                  />
-                </div>
+            {/* Scripted chat demo */}
+            <div className="flex-1 sm:w-1/2 relative">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-mono text-ink-faint uppercase tracking-wider">
+                  Live demo (scripted, no API calls)
+                </span>
+                <Badge variant="neutral" size="sm">Demo</Badge>
               </div>
-
-              {/* Floating dish card 1 */}
               <div
-                className="hidden sm:block absolute -top-4 -left-4 sm:-top-6 sm:-left-6 w-14 sm:w-20 h-14 sm:h-20 rounded-full bg-cream-card border border-line shadow-paper shadow-[0_4px_12px_rgba(245,158,11,0.25)] overflow-hidden animate-drift"
-                style={{ animation: "drift 4s var(--transition-entrance) ease-in-out infinite" }}
-                data-delay="0s"
+                ref={demoRef}
+                className="rounded-lg border border-line bg-paper-card p-4 min-h-[320px] max-h-[420px] overflow-y-auto flex flex-col gap-3 shadow-paper"
               >
-                <Image
-                  fill
-                  sizes="(max-width: 640px) 56px, 80px"
-                  src="/images/dish-1.jpg"
-                  alt="Seasonal vegetable selection"
-                  className="object-cover rounded-full"
-                />
-              </div>
-
-              {/* Floating dish card 2 */}
-              <div
-                className="hidden sm:block absolute -bottom-4 -right-6 w-14 sm:w-20 h-14 sm:h-20 rounded-full bg-cream-card border border-line shadow-paper shadow-[0_4px_12px_rgba(245,158,11,0.25)] overflow-hidden animate-drift"
-                style={{ animation: "drift 4s var(--transition-entrance) ease-in-out infinite" }}
-                data-delay="0.3s"
-              >
-                <Image
-                  fill
-                  sizes="(max-width: 640px) 56px, 80px"
-                  src="/images/dish-2.jpg"
-                  alt="Seasonal vegetarian plate"
-                  className="object-cover rounded-full"
-                />
+                <AnimatePresence mode="wait">
+                  {DEMO_SCRIPT.map((msg, idx) => (
+                    <motion.div
+                      key={idx}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      className={`flex gap-3 ${
+                        msg.role === "user" ? "justify-end" : "justify-start"
+                      }`}
+                    >
+                      <div
+                        className={`rounded-lg px-3 py-2 max-w-[80%] ${
+                          msg.role === "user"
+                            ? "bg-forest text-paper rounded-br-sm"
+                            : msg.role === "system"
+                            ? "bg-marigold-soft text-marigold-deep border border-marigold/40"
+                            : "bg-paper-deep text-ink"
+                        }`}
+                      >
+                        {msg.dishes && (
+                          <div className="flex gap-2 mb-1">
+                            <div className="w-10 h-10 rounded-full bg-cream-card border border-line object-cover" />
+                            <div className="w-10 h-10 rounded-full bg-cream-card border border-line object-cover" />
+                          </div>
+                        )}
+                        {msg.preview && (
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="w-10 h-10 rounded-full bg-cream-card border border-line" />
+                            <Badge variant="success" size="sm">Preview ₹280</Badge>
+                          </div>
+                        )}
+                        {msg.confirm && (
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="w-10 h-10 rounded-full bg-cream-card border border-line" />
+                            <Badge variant="danger" size="sm">Confirm ₹280</Badge>
+                          </div>
+                        )}
+                        {msg.tracking && (
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="w-10 h-10 rounded-full bg-green-soft text-green" />
+                            <Badge variant="success" size="sm">Order placed</Badge>
+                          </div>
+                        )}
+                        <span className="text-sm leading-relaxed">{msg.text}</span>
+                      </div>
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
               </div>
             </div>
           </div>
         </section>
 
-        {/* ======================================================================
-         Guardrails section — uneven bento grid on deep forest section
-         One large card and two smaller ones, stacked on mobile.
-         ====================================================================== */}
-        <section
-          className="bg-forest text-cream py-24 sm:py-32 relative overflow-hidden"
-        >
-          <div className="max-w-7xl mx-auto px-4">
-            <h2 className="font-display text-3xl sm:text-4xl mb-6 text-cream">Guardrails that run in code</h2>
-            <p className="text-cream-soft text-sm mb-10 max-w-2xl">
-              The model proposes; the server disposes. Every guardrail returns a
-              machine-readable code the agent has to relay to you.
-            </p>
-
-            {/* Guardrail cards: 1 column on mobile, 3 on md+ */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {GUARDS.map((g) => (
-                <div key={g.code} className="rounded-lg border border-line bg-cream-card p-6">
-                  <p className="font-mono text-sm text-marigold-deep">{g.code}</p>
-                  <h3 className="mt-2 font-display text-lg text-ink">{g.title}</h3>
-                  <p className="mt-2 text-ink-soft leading-relaxed">
-                    {g.body}
-                  </p>
+        {/* Guardrails you can try */}
+        <section className="bg-forest text-cream py-20 sm:py-32 relative overflow-hidden">
+          <div className="absolute inset-0 bg-forest-deep opacity-10 rounded-3xl blur-[100px] -z-10" />
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+            <div className="flex items-center justify-between mb-8">
+              <div>
+                <h2 className="text-3xl sm:text-4xl font-display font-bold mb-2">Guardrails you can try</h2>
+                <p className="text-sm text-cream-soft">
+                  The model proposes; the server disposes. Every guardrail returns
+                  a machine-readable code the agent relays to you.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                {GUARDRAIL_TABS.map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => setActiveTab(t.id)}
+                    className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                      activeTab === t.id
+                        ? "bg-cream text-ink border border-cream"
+                        : "bg-forest-deep/40 border border-forest-deep/30 text-cream hover:bg-forest-deep/30"
+                    }`}
+                  >
+                    {t.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <Card padded bordered={false} shadow className="relative">
+              <div className="space-y-6">
+                <div className="flex flex-col gap-4">
+                  <div className="flex items-start gap-3">
+                    <span className="font-mono text-xs text-marigold-deep mt-0.5">{GUARDRAIL_TABS.find((t) => t.id === activeTab)?.code}</span>
+                    <span className="text-xs font-mono text-ink-faint">User</span>
+                  </div>
+                  <div className="bg-cream-card rounded-lg p-3 border border-line max-w-[80%]">
+                    <p className="text-sm text-ink leading-relaxed">
+                      {GUARDRAIL_TABS.find((t) => t.id === activeTab)?.request}
+                    </p>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <span className="font-mono text-xs text-forest mt-0.5">Genie</span>
+                  </div>
+                  <div className="bg-paper-deep rounded-lg p-3 border border-line-strong max-w-[80%]">
+                    <p className="text-sm text-ink leading-relaxed">
+                      {GUARDRAIL_TABS.find((t) => t.id === activeTab)?.reply}
+                    </p>
+                  </div>
                 </div>
+              </div>
+            </Card>
+          </div>
+        </section>
+
+        {/* How it works - scroll timeline */}
+        <section className="py-20 sm:py-32 bg-cream-deep/40">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center justify-between mb-10">
+              <div>
+                <h2 className="text-3xl sm:text-4xl font-display font-bold text-ink mb-2">How an order works</h2>
+                <p className="text-sm text-ink-soft">From search to delivery, every step is visible.</p>
+              </div>
+            </div>
+            <div className="relative">
+              <div className="absolute left-[34px] top-0 bottom-0 w-px bg-line-soft" />
+              {HOW_IT_WORKS_STEPS.map((step, i) => (
+                <motion.div
+                  key={step.num}
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  className="relative mb-12 last:mb-0"
+                >
+                  <div className="absolute -left-[10px] top-3 w-8 h-8 rounded-full bg-forest text-cream flex items-center justify-center font-mono text-xs font-bold z-10">
+                    {step.num}
+                  </div>
+                  <div className="ml-10">
+                    <div className="flex items-center gap-3 mb-2">
+                      <span className="text-xl">{step.icon}</span>
+                      <h3 className="font-display text-xl font-bold text-ink">{step.title}</h3>
+                    </div>
+                    <p className="text-sm text-ink-soft leading-relaxed">{step.desc}</p>
+                  </div>
+                </motion.div>
               ))}
             </div>
           </div>
-
-          {/* Decorative forest overlay */}
-          <div
-            className="absolute inset-0 bg-forest-deep opacity-5 rounded-2xl blur-2xl -z-10"
-            aria-hidden="true"
-          />
         </section>
 
-        {/* ======================================================================
-         How it works — large editorial numerals with hairline dividers
-         ====================================================================== */}
-        <section className="py-24 sm:py-32 bg-cream-deep/60">
-          <div className="max-w-7xl mx-auto px-4">
-            <h2 className="font-display text-3xl sm:text-4xl mb-8 text-ink">How an order works</h2>
-
-            {/* Each step: number + text, hairline between rows */}
-            <div className="space-y-6">
-              <div className="flex items-start gap-3 border-b border-line-soft pb-4 last:border-0 last:pb-0">
-                <p className="font-display text-6xl font-bold text-marigold flex-shrink-0">01</p>
-                <div className="flex-1">
-                  <h3 className="font-display text-xl sm:text-2xl text-ink">Search</h3>
-                  <p className="text-ink-soft leading-relaxed">
-                    Dish or restaurant — results carry veg flags, allergens and ratings.
-                  </p>
-                </div>
+        {/* Under the hood */}
+        <section className="py-20 sm:py-32">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center justify-between mb-10">
+              <div>
+                <h2 className="text-3xl sm:text-4xl font-display font-bold text-ink mb-2">Under the hood</h2>
+                <p className="text-sm text-ink-soft">Chat, agent, tools, guardrails, database — all connected.</p>
               </div>
-
-              <div className="flex items-start gap-3 border-b border-line-soft pb-4 last:border-0 last:pb-0">
-                <p className="font-display text-6xl font-bold text-marigold flex-shrink-0">02</p>
-                <div className="flex-1">
-                  <h3 className="font-display text-xl sm:text-2xl text-ink">Preview</h3>
-                  <p className="text-ink-soft leading-relaxed">
-                    A 5-minute confirmation bound to the exact cart and total.
-                  </p>
-                </div>
+            </div>
+            <Card padded shadow>
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                {UNDER_HOOD_STEPS.map((step, i) => (
+                  <motion.div
+                    key={step.label}
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ delay: i * 0.1 }}
+                    className="flex flex-col items-center gap-2 flex-1"
+                  >
+                    <div className="w-12 h-12 rounded-full bg-forest text-cream flex items-center justify-center font-mono text-xs font-bold shadow-paper">
+                      {step.label.charAt(0)}
+                    </div>
+                    <p className="text-xs font-medium text-ink text-center">{step.label}</p>
+                    <p className="text-[10px] text-ink-faint text-center">{step.sub}</p>
+                    {i < UNDER_HOOD_STEPS.length - 1 && (
+                      <div className="w-px h-4 bg-line-soft mt-2" />
+                    )}
+                  </motion.div>
+                ))}
               </div>
+            </Card>
+            <p className="mt-6 text-xs text-ink-faint">
+              Guardrails are enforced in code on the server — the model can never
+              bypass an allergen, diet, or budget check.
+            </p>
+          </div>
+        </section>
 
-              <div className="flex items-start gap-3 border-b border-line-soft pb-4 last:border-0 last:pb-0">
-                <p className="font-display text-6xl font-bold text-marigold flex-shrink-0">03</p>
-                <div className="flex-1">
-                  <h3 className="font-display text-xl sm:text-2xl text-ink">Confirm</h3>
-                  <p className="text-ink-soft leading-relaxed">
-                    You approve the itemised total; the model cannot skip this.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 border-b border-line-soft pb-4 last:border-0 last:pb-0">
-                <p className="font-display text-6xl font-bold text-marigold flex-shrink-0">04</p>
-                <div className="flex-1">
-                  <h3 className="font-display text-xl sm:text-2xl text-ink">Track</h3>
-                  <p className="text-ink-soft leading-relaxed">
-                    Status is computed from time: placed → preparing → out → delivered.
-                  </p>
-                </div>
-              </div>
+        {/* Final CTA */}
+        <section className="py-20 sm:py-32 bg-forest text-cream relative overflow-hidden">
+          <div className="absolute inset-0 bg-marigold/10 rounded-3xl blur-[100px] -z-10" />
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center">
+            <h2 className="text-3xl sm:text-4xl font-display font-bold mb-4">Ready to order?</h2>
+            <p className="text-sm text-cream-soft mb-8 max-w-lg mx-auto leading-relaxed">
+              Genie searches, checks allergens and budget, and only orders after
+              you confirm the preview. Vegetarian-first, allergen-safe,
+              budget-enforced in code.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+              <Link href="/chat" className="flex-1 sm:w-auto">
+                <Button variant="primary" size="md" className="w-full sm:w-auto">
+                  Start ordering
+                </Button>
+              </Link>
+              <Link href="/chat?msg=Spicy%20vegetarian%20under%20%E2%82%B9300%2C%20no%20peanuts" className="flex-1 sm:w-auto">
+                <Button variant="outline" size="md" className="w-full sm:w-auto">
+                  Try a demo message
+                </Button>
+              </Link>
             </div>
           </div>
         </section>
       </main>
-
-      {/* Footer */}
-      <footer className="border-t border-line pt-6 bg-cream">
-        <div className="max-w-7xl mx-auto px-4 py-6 flex flex-wrap items-center justify-between gap-3 text-xs text-ink-faint">
-          <span>Twiggy Genie — demo ordering system</span>
-          <span className="font-mono">gemini · mcp · postgres</span>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }

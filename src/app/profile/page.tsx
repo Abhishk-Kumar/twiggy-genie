@@ -4,6 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { fetchMe, authFetch, type Me } from "@/lib/auth-client";
 import Header from "@/components/header/Header";
+import { Footer } from "@/components/ui/Footer";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Card } from "@/components/ui/Card";
+import { Badge } from "@/components/ui/Card";
+import { Skeleton } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { motion } from "motion/react";
 
 const DIETS = [
   { value: "veg", label: "Vegetarian" },
@@ -51,24 +59,33 @@ export default function ProfilePage() {
 
   if (!checked) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center">
-        <p className="font-mono text-sm text-ink-faint pulse-soft">Loading…</p>
+      <div className="min-h-[100dvh] flex items-center justify-center bg-cream">
+        <Skeleton width={200} height={20} />
       </div>
     );
   }
 
   if (!me) {
     return (
-      <div className="min-h-[100dvh] flex flex-col items-center justify-center px-6 text-center">
-        <h1 className="font-display text-3xl">Sign in to view your profile</h1>
-        <div className="mt-5 flex gap-3">
-          <Link href="/login" className="px-5 py-2.5 rounded-md bg-green text-paper text-sm font-medium">
-            Sign in
-          </Link>
-          <Link href="/signup" className="px-5 py-2.5 rounded-md border border-line-strong text-sm">
-            Create account
-          </Link>
-        </div>
+      <div className="min-h-[100dvh] flex flex-col bg-cream">
+        <Header />
+        <main className="flex-1 flex flex-col items-center justify-center pt-20">
+          <EmptyState
+            title="Sign in to view your profile"
+            description="Sign in to manage your diet, allergens, and delivery settings."
+            action={
+              <div className="flex gap-3">
+                <Link href="/login">
+                  <Button variant="primary">Sign in</Button>
+                </Link>
+                <Link href="/signup">
+                  <Button variant="outline">Create account</Button>
+                </Link>
+              </div>
+            }
+          />
+        </main>
+        <Footer />
       </div>
     );
   }
@@ -111,129 +128,137 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="min-h-[100dvh] flex flex-col">
+    <div className="min-h-[100dvh] flex flex-col bg-cream text-ink">
       <Header />
-      <main className="flex-1 w-full max-w-lg mx-auto px-4 py-8">
-        <h1 className="font-display text-3xl leading-tight">Profile</h1>
-        <p className="mt-1.5 text-sm text-ink-soft">
-          {me.email} {me.is_eval ? "· eval user" : ""}
-        </p>
-
-        <form onSubmit={save} className="mt-6 space-y-5" noValidate>
-          <fieldset>
-            <legend className="text-xs font-medium text-ink-soft mb-1.5">Diet</legend>
-            <div className="grid grid-cols-2 gap-1.5">
-              {DIETS.map((d) => (
-                <label
-                  key={d.value}
-                  className={`px-3 py-2 rounded-md border text-sm cursor-pointer transition-colors ${
-                    diet === d.value
-                      ? "border-green bg-green-soft text-green"
-                      : "border-line-strong bg-paper-card text-ink-soft"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="diet"
-                    value={d.value}
-                    checked={diet === d.value}
-                    onChange={() => setDiet(d.value)}
-                    className="sr-only"
-                  />
-                  {d.label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <fieldset>
-            <legend className="text-xs font-medium text-ink-soft mb-1.5">Allergens</legend>
-            <div className="flex flex-wrap gap-1.5">
-              {ALLERGENS.map((a) => {
-                const on = allergens.includes(a.value);
-                return (
-                  <button
-                    key={a.value}
-                    type="button"
-                    onClick={() => toggleAllergen(a.value)}
-                    aria-pressed={on}
-                    className={`px-3 py-1.5 rounded-full border text-xs transition-colors ${
-                      on
-                        ? "border-danger bg-danger-soft text-danger"
-                        : "border-line-strong bg-paper-card text-ink-soft"
-                    }`}
-                  >
-                    {a.label}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block">
-              <span className="block text-xs font-medium text-ink-soft mb-1.5">City</span>
-              <select
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-paper-card text-sm outline-none focus:border-green"
-              >
-                {CITIES.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="block text-xs font-medium text-ink-soft mb-1.5">Budget (₹)</span>
-              <input
-                type="number"
-                value={budget}
-                onChange={(e) => setBudget(e.target.value)}
-                min={50}
-                max={100000}
-                className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-paper-card text-sm font-mono outline-none focus:border-green"
-              />
-            </label>
-          </div>
-
-          <label className="block">
-            <span className="block text-xs font-medium text-ink-soft mb-1.5">Delivery address</span>
-            <input
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              maxLength={255}
-              placeholder="Flat, street"
-              className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-paper-card text-sm outline-none focus:border-green"
-            />
-          </label>
+      <main className="flex-1">
+        <div className="max-w-lg mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-8"
+          >
+            <h1 className="text-2xl sm:text-3xl font-display font-bold text-ink mb-2">
+              Profile
+            </h1>
+            <p className="text-sm text-ink-soft">
+              {me.email} {me.is_eval ? "· eval user" : ""}
+            </p>
+          </motion.div>
 
           {msg && (
-            <p
-              role="status"
-              className={`text-sm ${msg.kind === "ok" ? "text-green" : "text-danger"}`}
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className={`mb-6 rounded-lg p-3 text-sm ${
+                msg.kind === "ok"
+                  ? "border border-green/30 bg-green-soft text-green"
+                  : "border border-danger/30 bg-danger-soft text-danger"
+              }`}
             >
               {msg.text}
-            </p>
+            </motion.div>
           )}
 
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={busy}
-              className="px-5 py-2.5 rounded-md bg-green text-paper text-sm font-medium hover:bg-green-deep transition-colors disabled:opacity-50 active:translate-y-px"
-            >
-              {busy ? "Saving…" : "Save changes"}
-            </button>
-            <Link
-              href="/chat"
-              className="px-5 py-2.5 rounded-md border border-line-strong text-sm flex items-center hover:bg-paper-deep transition-colors"
-            >
-              Back to chat
-            </Link>
-          </div>
-        </form>
+          <Card padded shadow>
+            <form onSubmit={save} className="space-y-5" noValidate>
+              <fieldset>
+                <legend className="text-xs font-medium text-ink-soft mb-3">Diet</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {DIETS.map((d) => (
+                    <button
+                      key={d.value}
+                      type="button"
+                      onClick={() => setDiet(d.value)}
+                      aria-pressed={diet === d.value}
+                      className={`px-3 py-2 rounded-md border text-sm cursor-pointer transition-colors ${
+                        diet === d.value
+                          ? "border-forest bg-green-soft text-forest"
+                          : "border-line-strong bg-paper-card text-ink-soft hover:border-line-strong"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="diet"
+                        value={d.value}
+                        checked={diet === d.value}
+                        onChange={() => setDiet(d.value)}
+                        className="sr-only"
+                      />
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend className="text-xs font-medium text-ink-soft mb-3">Allergens</legend>
+                <div className="flex flex-wrap gap-2">
+                  {ALLERGENS.map((a) => {
+                    const on = allergens.includes(a.value);
+                    return (
+                      <button
+                        key={a.value}
+                        type="button"
+                        onClick={() => toggleAllergen(a.value)}
+                        aria-pressed={on}
+                        className={`px-3 py-1.5 rounded-full border text-xs transition-colors ${
+                          on
+                            ? "border-danger bg-danger-soft text-danger"
+                            : "border-line-strong bg-paper-card text-ink-soft hover:border-danger/40"
+                        }`}
+                      >
+                        {a.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <div className="grid grid-cols-2 gap-4">
+                <Input
+                  label="City"
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  required
+                />
+                <Input
+                  label="Budget (₹)"
+                  type="number"
+                  value={budget}
+                  onChange={(e) => setBudget(e.target.value)}
+                  min={50}
+                  max={100000}
+                  required
+                />
+              </div>
+
+              <Input
+                label="Delivery address"
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Flat, street"
+                maxLength={255}
+                required
+              />
+
+              <div className="flex gap-3 pt-4">
+                <Button type="submit" disabled={busy} variant="primary" size="md">
+                  {busy ? "Saving…" : "Save changes"}
+                </Button>
+                <Link href="/chat" className="flex-1">
+                  <Button variant="outline" size="md" className="w-full">
+                    Back to chat
+                  </Button>
+                </Link>
+              </div>
+            </form>
+          </Card>
+        </div>
       </main>
+      <Footer />
     </div>
   );
 }

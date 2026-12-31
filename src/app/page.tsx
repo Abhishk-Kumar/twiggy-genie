@@ -181,7 +181,7 @@ export default function LandingPage() {
                   height={80}
                   src="/images/dish-1.jpg"
                   alt="Seasonal vegetable selection"
-                  className="w-14 sm:w-20 h-14 sm:h-20 rounded-lg object-cover"
+                  className="w-full h-full object-cover rounded-full"
                 />
               </div>
 
@@ -196,7 +196,7 @@ export default function LandingPage() {
                   height={80}
                   src="/images/dish-2.jpg"
                   alt="Seasonal vegetarian plate"
-                  className="w-14 sm:w-20 h-14 sm:h-20 rounded-lg object-cover"
+                  className="w-full h-full object-cover rounded-full"
                 />
               </div>
             </div>

@@ -39,7 +39,11 @@ export function OrderTrackingCard({ orderId, restaurant, total }: { orderId: str
     };
   }, [load]);
 
-  const active = data && data.status !== "DELIVERED" && data.status !== "CANCELLED";
+  const status = data?.status ?? "PLACED";
+  // Single source of truth for "still active": based on status, not `data`
+  // (which is null before the first load completes, wrongly showing delivered).
+  const active = status !== "DELIVERED" && status !== "CANCELLED";
+  const stageIdx = status === "CANCELLED" ? -1 : STAGES.indexOf(status);
 
   async function cancel() {
     setCancelling(true);
@@ -63,9 +67,6 @@ export function OrderTrackingCard({ orderId, restaurant, total }: { orderId: str
       </div>
     );
   }
-
-  const status = data?.status ?? "PLACED";
-  const stageIdx = status === "CANCELLED" ? -1 : STAGES.indexOf(status);
 
   return (
     <div className="rounded-xl border border-line-strong bg-cream-card p-4 max-w-[440px]">

@@ -104,6 +104,7 @@ function ChatBody({ me }: { me: Me }) {
 
   const [input, setInput] = useState("");
   const [cartVersion, setCartVersion] = useState(0);
+  const processedMutations = useRef(0);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [placedConfirmIds, setPlacedConfirmIds] = useState<Set<string>>(new Set());
   const [clickedConfirmIds, setClickedConfirmIds] = useState<Set<string>>(new Set());
@@ -113,7 +114,7 @@ function ChatBody({ me }: { me: Me }) {
 
   const streaming = status === "streaming" || status === "submitted";
 
-  // Bump cart whenever a mutating tool finishes or the reply completes.
+  // Count mutating tool outputs that have completed.
   const mutationSig = useMemo(() => {
     const mutating = new Set(["add_to_cart", "update_cart_item", "clear_cart", "place_order"]);
     let n = 0;
@@ -125,8 +126,13 @@ function ChatBody({ me }: { me: Me }) {
     return n;
   }, [messages]);
 
+  // Bump cart on every *new* mutating tool output so the cart panel reloads
+  // even when the mutation count value repeats (e.g. two add_to_cart calls).
   useEffect(() => {
-    setTimeout(() => setCartVersion(mutationSig), 0);
+    if (mutationSig > processedMutations.current) {
+      processedMutations.current = mutationSig;
+      setCartVersion((v) => v + 1);
+    }
   }, [mutationSig]);
 
   // Read ?msg= from URL and prefill input without auto-sending
@@ -523,11 +529,24 @@ function MessageBubble({
           const output = part.output as { results?: unknown[]; dishes?: unknown[]; count?: number };
           const items = name === "get_menu" ? (output.dishes ?? []) : (output.results ?? []);
           if (items.length > 0) {
+            // Dedupe by id so the same dish from search_dishes + get_menu shows once.
+            const seen = new Set<string>();
+            const unique = items.filter((dish) => {
+              const id = (dish as { id?: string }).id;
+              if (id && seen.has(id)) return false;
+              if (id) seen.add(id);
+              return true;
+            });
+            // Spicy requests surface higher-spice dishes first.
+            const inputQuery = String((part.input as { query?: string })?.query ?? "").toLowerCase();
+            const ordered = inputQuery.includes("spicy")
+              ? unique.sort((a, b) => (b as { spice_level?: number }).spice_level! - (a as { spice_level?: number }).spice_level!)
+              : unique;
             return (
               <div key={part.toolCallId} className="space-y-2.5">
                 <ToolChip part={part} />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {items.map((dish, idx) => (
+                  {ordered.map((dish, idx) => (
                     <DishCard key={String((dish as { id?: string }).id ?? idx)} dish={dish as never} />
                   ))}
                 </div>
@@ -540,7 +559,7 @@ function MessageBubble({
       })}
 
       {text && (
-        <div className={`text-sm leading-relaxed text-ink ${streaming ? "stream-caret" : ""}`}>
+        <div className={`text-sm leading-relaxed text-ink break-words max-w-full ${streaming ? "stream-caret" : ""}`}>
           <Markdown text={text} />
         </div>
       )}

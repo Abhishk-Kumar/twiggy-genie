@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { authFetch } from "@/lib/auth-client";
 import { VegDot } from "@/components/indicators";
 
+const ITEM_ANIMATION = "transform translateY(0) opacity-1";
+
 export interface CartItemView {
   dish_id: string;
   name: string;
@@ -88,11 +90,11 @@ export function CartPanel({
 
   if (state === "loading") {
     return (
-      <div className="rounded-xl border border-line bg-paper-card p-4" aria-busy>
-        <div className="h-4 w-24 rounded bg-line pulse-soft" />
+      <div className="rounded-xl border border-line bg-cream-card p-4" aria-busy>
+        <div className="h-4 w-24 rounded bg-line-strong pulse-soft" />
         <div className="mt-4 space-y-2">
-          <div className="h-3 w-full rounded bg-line pulse-soft" />
-          <div className="h-3 w-2/3 rounded bg-line pulse-soft" />
+          <div className="h-3 w-full rounded bg-line-soft pulse-soft" />
+          <div className="h-3 w-2/3 rounded bg-line-soft pulse-soft" />
         </div>
       </div>
     );
@@ -100,9 +102,9 @@ export function CartPanel({
 
   if (state === "error") {
     return (
-      <div className="rounded-xl border border-line bg-paper-card p-4 text-sm text-ink-soft">
+      <div className="rounded-xl border border-line bg-cream-card p-4 text-sm text-ink-soft">
         {error}
-        <button type="button" onClick={load} className="ml-2 text-green underline">
+        <button type="button" onClick={load} className="ml-2 text-forest underline">
           Retry
         </button>
       </div>
@@ -110,7 +112,7 @@ export function CartPanel({
   }
 
   return (
-    <div className="rounded-xl border border-line-strong bg-paper-card flex flex-col max-h-full overflow-hidden">
+    <div className="rounded-xl border border-line-strong bg-cream-card flex flex-col max-h-full overflow-hidden">
       <div className="px-4 py-3 border-b border-line flex items-baseline justify-between gap-2">
         <h2 className="font-display text-lg leading-none">Your cart</h2>
         {cart.restaurant && (
@@ -123,9 +125,13 @@ export function CartPanel({
           Cart is empty — ask Genie for something.
         </div>
       ) : (
-        <ul className="px-4 py-2 divide-y divide-line overflow-y-auto flex-1">
-          {((typeof cart.items === "string" ? JSON.parse(cart.items) : cart.items) as any[]).map((item) => (
-            <li key={item.dish_id} className="py-3 flex items-start gap-2">
+        <ul className="px-4 py-2 divide-y divide-line overflow-y-auto flex-1" role="list">
+          {cart.items.map((item, i) => (
+            <li
+              key={item.dish_id}
+              className="py-3 flex items-start gap-2 animate-fade-up"
+              style={{ animationDelay: `${i * 0.05}s` }}
+            >
               <VegDot vegType={item.veg_type} size={11} />
               <div className="min-w-0 flex-1">
                 <p className="text-sm leading-snug">{item.name}</p>
@@ -139,7 +145,7 @@ export function CartPanel({
                   aria-label={`Decrease quantity of ${item.name}`}
                   onClick={() => setQty(item.dish_id, item.quantity - 1)}
                   disabled={busyId === item.dish_id}
-                  className="w-6 h-6 rounded border border-line-strong text-ink-soft hover:bg-paper-deep transition-colors disabled:opacity-40 flex items-center justify-center text-sm leading-none active:translate-y-px"
+                  className="w-6 h-6 rounded border border-line-strong text-ink-soft hover:bg-forest-deep transition-colors disabled:opacity-40 flex items-center justify-center text-sm leading-none active:translate-y-px"
                 >
                   −
                 </button>
@@ -151,7 +157,7 @@ export function CartPanel({
                   aria-label={`Increase quantity of ${item.name}`}
                   onClick={() => setQty(item.dish_id, item.quantity + 1)}
                   disabled={busyId === item.dish_id}
-                  className="w-6 h-6 rounded border border-line-strong text-ink-soft hover:bg-paper-deep transition-colors disabled:opacity-40 flex items-center justify-center text-sm leading-none active:translate-y-px"
+                  className="w-6 h-6 rounded border border-line-strong text-ink-soft hover:bg-forest-deep transition-colors disabled:opacity-40 flex items-center justify-center text-sm leading-none active:translate-y-px"
                 >
                   +
                 </button>
@@ -183,7 +189,7 @@ export function CartPanel({
         <Row label="GST (5%)" value={`₹${cart.tax}`} />
         <div className="flex items-baseline justify-between pt-1.5 mt-0.5 border-t border-line-strong">
           <span className="font-medium">Total</span>
-          <span className="font-mono text-base font-semibold">₹{cart.total}</span>
+          <span className="font-mono text-base font-semibold animate-count-up">₹{cart.total}</span>
         </div>
 
         {budget != null && (
@@ -219,7 +225,7 @@ export function CartPanel({
           type="button"
           onClick={onCheckout}
           disabled={cart.items.length === 0}
-          className="w-full px-4 py-2.5 rounded-md bg-green text-paper text-sm font-medium hover:bg-green-deep transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:translate-y-px"
+          className="w-full px-4 py-2.5 rounded-md bg-forest text-cream text-sm font-medium hover:bg-green transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:translate-y-px"
         >
           Preview order
         </button>

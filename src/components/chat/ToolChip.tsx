@@ -159,7 +159,7 @@ export function ToolChip({ part }: { part: RawToolPart }) {
         </button>
       </div>
       {raw && (
-        <pre className="mt-2 max-h-48 overflow-auto text-[11px] leading-relaxed font-mono text-ink-soft bg-paper rounded p-2 border border-line">
+        <pre className="mt-2 max-h-48 overflow-auto text-[11px] leading-relaxed font-mono text-ink-soft bg-cream-card rounded p-2 border border-line-strong">
           {JSON.stringify({ tool: name, input: part.input, output: part.output, error: part.errorText }, null, 2)}
         </pre>
       )}

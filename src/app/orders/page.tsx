@@ -93,8 +93,8 @@ function toOrderRow(raw: unknown): OrderRow | null {
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  PLACED: "border-line bg-paper-deep text-ink-soft",
-  ACCEPTED: "border-line bg-paper-deep text-ink-soft",
+  PLACED: "border-line bg-cream-deep text-ink-soft",
+  ACCEPTED: "border-line bg-cream-deep text-ink-soft",
   PREPARING: "border-marigold/40 bg-marigold-soft text-marigold-deep",
   OUT_FOR_DELIVERY: "border-marigold/40 bg-marigold-soft text-marigold-deep",
   DELIVERED: "border-green/30 bg-green-soft text-green",
@@ -159,14 +159,14 @@ export default function OrdersPage() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col">
-      <header className="sticky top-0 z-30 bg-paper/95 backdrop-blur-sm border-b border-line">
-        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center gap-4">
+      <header className="sticky top-0 z-30 border-b border-line-strong bg-cream/95 backdrop-blur-sm">
+        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center gap-4">
           <Link href="/" className="font-display text-xl leading-none">
-            Twiggy <span className="text-marigold">Genie</span>
+            Twiggy <span className="text-forest">Genie</span>
           </Link>
           <nav className="ml-auto flex items-center gap-4 text-sm">
             <Link href="/chat" className="text-ink-soft hover:text-ink">Chat</Link>
-            <Link href="/orders" className="text-green font-medium">Orders</Link>
+            <Link href="/orders" className="text-forest font-medium">Orders</Link>
             <Link href="/profile" className="text-ink-soft hover:text-ink">Profile</Link>
             <button
               type="button"
@@ -195,7 +195,7 @@ export default function OrdersPage() {
         )}
 
         {orders && orders.length === 0 && (
-          <div className="mt-8 rounded-xl border border-line bg-paper-card px-5 py-10 text-center">
+          <div className="mt-8 rounded-xl border border-line bg-cream-card px-5 py-10 text-center">
             <p className="text-ink-soft">No orders yet.</p>
             <Link
               href="/chat"
@@ -209,12 +209,12 @@ export default function OrdersPage() {
         {orders && orders.length > 0 && (
           <ul className="mt-6 space-y-3">
             {orders.map((o) => (
-              <li key={o.order_id} className="rounded-xl border border-line-strong bg-paper-card p-4">
+              <li key={o.order_id} className="rounded-xl border border-line-strong bg-cream-card p-4">
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 className="font-display text-lg leading-tight">{o.restaurant}</h2>
                   <span
                     className={`shrink-0 font-mono text-[11px] px-2 py-0.5 rounded-full border ${
-                      STATUS_STYLE[o.status] ?? "border-line bg-paper-deep text-ink-soft"
+                      STATUS_STYLE[o.status] ?? "border-line bg-cream-deep text-ink-soft"
                     }`}
                   >
                     {o.status.replace(/_/g, " ")}

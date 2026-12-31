@@ -1,105 +1,257 @@
-@import "tailwindcss";
+/* ==========================================================================
+   Premium Theme — Twiggy Genie (revised)
+   Colors: Cream #FFF8EE, Forest #123524, Saffron #F59E0B (accent only), Ink #1A1A1A
+   Fonts: Fraunces display, Inter UI, tabular numbers for prices
+   Aesthetic: Editorial restaurant-menu — asymmetric layouts, hairline dividers,
+              arch-framed food images, paper grain, soft warm light.
+   Motion: calm and quick — 150-250ms UI, up to 600ms entrances, ease-out,
+   transform and opacity only. Respects prefers-reduced-motion.
+   keyframes for landing page animations.
+   ========================================================================== */
 
-@theme {
-  /* Warm paper / deep green / marigold — per 06-GENIE-AGENT-AND-UI.md */
-  --color-paper: #faf6ee;
-  --color-paper-deep: #f2ecdf;
-  --color-paper-card: #fffdf8;
-  --color-ink: #1c1b16;
-  --color-ink-soft: #57544b;
-  --color-ink-faint: #8a8577;
-  --color-line: #e5ddcc;
-  --color-line-strong: #d3c9b2;
+/* -- Root design tokens -- */
+:root {
+  /* Colors */
+  --cream: #FFF8EE;
+  --forest: #123524;
+  --saffron: #F59E0B;
+  --ink: #1A1A1A;
+  --ink-soft: #4A463F;
+  --paper: #FAF6EE;
+  --paper-deep: #F2ECDE;
+  --paper-card: #FFFDF8;
+  --line: #EADFCC;
+  --line-strong: #D0C0B8;
+  --green: #2F7D32;
+  --green-deep: #1E5B2A;
+  --green-soft: #E3F0E6;
+  --forest-soft: #E8F0E8;
+  --marigold: #F59E0B;
+  --marigold-deep: #D97706;
+  --marigold-soft: #FFF7E5;
+  --danger: #BA1A1A;
+  --danger-soft: #FFDAD6;
+  --border: #E5DDCC;
+  --border-strong: #D3C9B2;
 
-  --color-green: #1d4d38;
-  --color-green-deep: #143627;
-  --color-green-soft: #e3ede6;
+  /* Radius — 16-20px range */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
 
-  --color-marigold: #d98a1f;
-  --color-marigold-deep: #b06f12;
-  --color-marigold-soft: #f7e9cd;
-
-  --color-danger: #a63d2f;
-  --color-danger-soft: #f6e3df;
-
-  --color-veg: #2f7d32;
-  --color-nonveg: #b3372c;
-
-  --font-display: var(--font-newsreader), Georgia, "Times New Roman", serif;
-  --font-sans: var(--font-geist), system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", monospace;
+  /* Transition timings */
+  --transition-fast: 150ms ease-out;
+  --transition-ui: 200ms ease-out;
+  --transition-quick: 250ms ease-out;
+  --transition-enter: 400ms ease-out;
+  --transition-entrance: 600ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* html typography */
 html {
-  scroll-behavior: smooth;
-}
-
-body {
-  background: var(--color-paper);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-::selection {
-  background: var(--color-marigold-soft);
-  color: var(--color-ink);
+body {
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  background: var(--cream);
+  color: var(--ink);
+  line-height: 1.5;
+  overflow-x: hidden; /* no horizontal scroll */
 }
 
-/* Visible keyboard focus everywhere */
-:focus-visible {
-  outline: 2px solid var(--color-green);
-  outline-offset: 2px;
-  border-radius: 3px;
+/* Fraunces for display */
+.font-display {
+  font-family: "Fraunces", "Georgia", "Times New Roman", serif;
 }
 
-/* Streaming caret for assistant replies */
-@keyframes genie-blink {
-  0%, 45% { opacity: 1; }
-  50%, 95% { opacity: 0; }
-  100% { opacity: 1; }
+/* -- Spacing utilities -- */
+.space-xxs { margin-spacing: 4px; }
+.space-xs { margin-spacing: 8px; }
+-space-sm { margin-spacing: 16px; }
+.space-md { margin-spacing: 24px; }
+.space-lg { margin-spacing: 32px; }
+.space-xl { margin-spacing: 48px; }
+.space-2xl { margin-spacing: 64px; }
+
+/* -- Radius utilities -- */
+.radius-xs { border-radius: var(--radius-xs); }
+.radius-sm { border-radius: var(--radius-sm); }
+.radius-md { border-radius: var(--radius-md); }
+.radius-lg { border-radius: var(--radius-lg); }
+.radius-xl { border-radius: var(--radius-xl); }
+.radius-full { border-radius: var(--radius-full); }
+
+/* Hairline divider */
+.divider-hairline {
+  height: 1px;
+  background: var(--line);
+  opacity: 0.5;
+  width: 100%;
 }
-.stream-caret::after {
-  content: "";
+
+/* ==========================================================================
+   Keyframes — landing page entrance animations
+   ========================================================================== */
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes chipIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes billUnroll {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scaleY(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+@keyframes countUp {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes drift {
+  0% { transform: translateX(-30px) translateY(0); }
+  100% { transform: translateX(30px) translateY(0); }
+}
+
+@keyframes pulse-slow {
+  0%, 100% { opacity: 0.8; }
+  50% { opacity: 1; }
+}
+
+/* Reduced motion — disable all entrance animations */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .fadeUp, .fadeIn, .chipIn, .billUnroll, .countUp, .drift,
+  .pulse-slow {
+    animation: none !important;
+    transition: none !important;
+  }
+  /* When reduced motion is on, make revealed class immediate */
+  .reveal-on-scroll.visible {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   .stream-caret — for chat page streaming indicator (REQUIRED by chat page)
+   ========================================================================== */
+.stream-caret {
   display: inline-block;
   width: 0.5ch;
   height: 1.05em;
   margin-left: 2px;
   vertical-align: text-bottom;
-  background: var(--color-marigold);
+  background: var(--marigold);
   animation: genie-blink 1s steps(1) infinite;
 }
 
-@keyframes chip-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.chip-in {
-  animation: chip-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+@keyframes genie-blink {
+  0%, 45% { opacity: 1; }
+  50%, 95% { opacity: 0; }
+  100% { opacity: 1; }
 }
 
-@keyframes pulse-soft {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
-}
-.pulse-soft {
-  animation: pulse-soft 1.4s ease-in-out infinite;
+/* ==========================================================================
+   .word-reveal — word-by-word headline reveal
+   Each word fades in with a slight delay, creating a line-by-line effect.
+   ========================================================================== */
+@keyframes word-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
+/* Apply delay to each word via inline style or utility */
+.word-reveal span {
+  display: inline-block;
+  opacity: 0;
+  animation: word-reveal 0.5s var(--transition-ui) forwards;
+}
+
+/* When reduced motion, just show the text without animation */
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  .stream-caret::after { animation: none; }
-  .chip-in { animation: none; }
-  .pulse-soft { animation: none; }
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  .word-reveal span {
+    animation: none !important;
+    opacity: 1 !important;
   }
 }
 
-/* Thin scrollbars that fit the paper palette */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-line-strong) transparent;
+/* ==========================================================================  
+   .reveal-on-scroll / .visible — IntersectionObserver scroll reveal
+   ========================================================================== */
+.reveal-on-scroll {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 400ms var(--transition-enter), transform 400ms var(--transition-enter);
+}
+
+.reveal-on-scroll.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* When reduced motion, instant reveal */
+@media (prefers-reduced-motion: reduce) {
+  .reveal-on-scroll {
+    opacity: 1;
+    transform: translateY(0);
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   Scrollbar
+   ========================================================================== */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--line-strong); }
+
+/* Input placeholder */
+::placeholder { color: var(--ink-soft); }
+
+/* Focus visible ring */
+.focus-ring:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+  border-radius: 8px;
 }

@@ -68,7 +68,7 @@ export function OrderTrackingCard({ orderId, restaurant, total }: { orderId: str
   const stageIdx = status === "CANCELLED" ? -1 : STAGES.indexOf(status);
 
   return (
-    <div className="rounded-xl border border-line-strong bg-paper-card p-4 max-w-[440px]">
+    <div className="rounded-xl border border-line-strong bg-cream-card p-4 max-w-[440px]">
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="font-display text-lg leading-tight">{data?.restaurant ?? restaurant ?? "Your order"}</h3>
         <span className="font-mono text-[11px] text-ink-faint">#{orderId.slice(0, 8)}</span>
@@ -131,7 +131,7 @@ export function OrderTrackingCard({ orderId, restaurant, total }: { orderId: str
             type="button"
             onClick={cancel}
             disabled={cancelling || status === "OUT_FOR_DELIVERY"}
-            className="px-3 py-1.5 text-xs rounded-md border border-line-strong text-ink hover:bg-paper-deep transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:translate-y-px"
+            className="px-3 py-1.5 text-xs rounded-md border border-line-strong text-ink hover:bg-cream-deep transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:translate-y-px"
           >
             {cancelling ? "Cancelling…" : "Cancel order"}
           </button>

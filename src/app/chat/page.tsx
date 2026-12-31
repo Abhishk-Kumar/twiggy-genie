@@ -126,6 +126,15 @@ function ChatBody({ me }: { me: Me }) {
     setTimeout(() => setCartVersion(mutationSig), 0);
   }, [mutationSig]);
 
+  // Read ?msg= from URL and prefill input without auto-sending
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const msg = params.get("msg");
+    if (msg) {
+      setInput(msg);
+    }
+  }, []);
+
   // Track confirmations that were placed (in any message).
   useEffect(() => {
     const placed = new Set(placedConfirmIds);
@@ -210,17 +219,22 @@ function ChatBody({ me }: { me: Me }) {
     send("Yes, place the order.");
   }
 
+  const diet = me.diet && me.diet.trim() ? me.diet : null;
+  const allergensEmpty = me.allergens.length === 0;
+  const dietEmpty = !diet;
+  const showProfile = !(allergensEmpty && dietEmpty);
+
   const empty = messages.length === 0;
 
   return (
-    <div className="min-h-[100dvh] flex flex-col">
-      <header className="sticky top-0 z-30 bg-paper/95 backdrop-blur-sm border-b border-line">
-        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center gap-4">
+    <div className="min-h-[100dvh] flex flex-col bg-cream text-ink relative" style={{ overflowX: "hidden" }}>
+      <header className="sticky top-0 z-30 border-b border-line-strong bg-cream/95 backdrop-blur-sm">
+        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center gap-4">
           <Link href="/" className="font-display text-xl leading-none">
-            Twiggy <span className="text-marigold">Genie</span>
+            Twiggy <span className="text-forest">Genie</span>
           </Link>
           <nav className="ml-auto flex items-center gap-3 sm:gap-4 text-sm">
-            <Link href="/chat" className="text-green font-medium">
+            <Link href="/chat" className="text-forest font-medium">
               Chat
             </Link>
             <Link href="/orders" className="text-ink-soft hover:text-ink transition-colors">
@@ -243,7 +257,7 @@ function ChatBody({ me }: { me: Me }) {
         </div>
       </header>
 
-      <div className="flex-1 w-full max-w-6xl mx-auto px-4 flex gap-6 items-stretch">
+      <div className="flex-1 w-full max-w-7xl mx-auto px-4 flex gap-6 items-stretch">
         {/* Chat column */}
         <main className="flex-1 min-w-0 flex flex-col" aria-label="Chat with Genie">
           <div
@@ -254,10 +268,17 @@ function ChatBody({ me }: { me: Me }) {
             {empty && (
               <div className="pt-8 sm:pt-16 max-w-xl">
                 <p className="font-mono text-xs uppercase tracking-widest text-marigold-deep">
-                  with {me.email ?? "you"}
-                  {me.diet === "veg" ? " · veg" : ` · ${me.diet}`}
-                  {me.allergens.length > 0 ? ` · no ${me.allergens.join(", ")}` : ""}
-                  {me.budget_default ? ` · ₹${me.budget_default} budget` : ""}
+                  {(() => {
+  const parts: string[] = [];
+  if (showProfile && me.email) parts.push(`with ${me.email}`);
+  if (!dietEmpty) {
+    if (!parts.includes("veg") && me.diet === "veg") parts.push("veg");
+    else if (!parts.includes(diet) && diet) parts.push(diet);
+  }
+  if (!allergensEmpty) parts.push(...me.allergens.map(a => `no ${a}`));
+  if (me.budget_default) parts.push(`₹${me.budget_default} budget`);
+  return parts.length > 0 ? parts.join(" · ") : "";
+})()}
                 </p>
                 <h1 className="mt-2 font-display text-3xl sm:text-4xl leading-tight">
                   What are we eating?
@@ -267,12 +288,13 @@ function ChatBody({ me }: { me: Me }) {
                   the preview.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-2">
-                  {SUGGESTIONS.map((s) => (
+                  {SUGGESTIONS.map((s, i) => (
                     <button
                       key={s}
                       type="button"
                       onClick={() => send(s)}
                       className="chip-in px-3.5 py-2 rounded-full border border-line-strong bg-paper-card text-sm text-ink-soft hover:border-green hover:text-green transition-colors active:translate-y-px"
+                      style={{ animationDelay: `${i * 0.1}s`, animation: 'chipIn 0.3s ease-out forwards' }}
                     >
                       {s}
                     </button>
@@ -321,7 +343,7 @@ function ChatBody({ me }: { me: Me }) {
           </div>
 
           {/* Composer */}
-          <div className="sticky bottom-0 py-4 bg-gradient-to-t from-paper via-paper to-transparent">
+          <div className="sticky bottom-0 py-4 bg-gradient-to-t from-cream via-cream-deep to-transparent">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -348,7 +370,7 @@ function ChatBody({ me }: { me: Me }) {
                 type="submit"
                 disabled={streaming || !input.trim()}
                 aria-label="Send message"
-                className="shrink-0 w-9 h-9 rounded-lg bg-green text-paper flex items-center justify-center hover:bg-green-deep transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:translate-y-px"
+                className="shrink-0 w-9 h-9 rounded-lg bg-forest text-cream flex items-center justify-center hover:bg-green transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:translate-y-px"
               >
                 <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
                   <path
@@ -384,7 +406,7 @@ function ChatBody({ me }: { me: Me }) {
       <button
         type="button"
         onClick={() => setSheetOpen(true)}
-        className="lg:hidden fixed bottom-24 right-4 z-40 h-12 px-4 rounded-full bg-marigold text-ink font-medium text-sm shadow-lg flex items-center gap-2 active:translate-y-px"
+        className="lg:hidden fixed bottom-24 right-4 z-40 h-12 px-4 rounded-full bg-marigold text-cream font-medium text-sm shadow-lg flex items-center gap-2 active:translate-y-px"
         aria-label="Open cart"
       >
         Cart

@@ -91,10 +91,10 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] flex flex-col">
+    <div className="min-h-[100dvh] flex flex-col bg-cream text-ink">
       <header className="px-4 h-14 flex items-center">
-        <Link href="/" className="font-display text-xl">
-          Twiggy <span className="text-marigold">Genie</span>
+        <Link href="/" className="font-display text-xl leading-none">
+          Twiggy <span className="text-forest">Genie</span>
         </Link>
       </header>
       <main className="flex-1 flex items-start justify-center px-4 py-8">
@@ -112,7 +112,7 @@ export default function SignupPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="email"
                 required
-                className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-paper-card text-sm outline-none focus:border-green transition-colors"
+                className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-cream-card text-sm outline-none focus:border-forest transition-colors"
               />
             </Field>
             <Field label="Password (min 6 characters)">
@@ -123,7 +123,7 @@ export default function SignupPage() {
                 autoComplete="new-password"
                 required
                 minLength={6}
-                className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-paper-card text-sm outline-none focus:border-green transition-colors"
+                className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-cream-card text-sm outline-none focus:border-forest transition-colors"
               />
             </Field>
 
@@ -135,8 +135,8 @@ export default function SignupPage() {
                     key={d.value}
                     className={`px-3 py-2 rounded-md border text-sm cursor-pointer transition-colors ${
                       diet === d.value
-                        ? "border-green bg-green-soft text-green"
-                        : "border-line-strong bg-paper-card text-ink-soft hover:border-line-strong"
+                        ? "border-forest bg-forest-soft text-forest"
+                        : "border-line-strong bg-cream-card text-ink-soft hover:border-line-strong"
                     }`}
                   >
                     <input
@@ -169,7 +169,7 @@ export default function SignupPage() {
                       className={`px-3 py-1.5 rounded-full border text-xs transition-colors ${
                         on
                           ? "border-danger bg-danger-soft text-danger"
-                          : "border-line-strong bg-paper-card text-ink-soft hover:border-danger/40"
+                          : "border-line-strong bg-cream-card text-ink-soft hover:border-danger/40"
                       }`}
                     >
                       {a.label}
@@ -184,7 +184,7 @@ export default function SignupPage() {
                 <select
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-paper-card text-sm outline-none focus:border-green transition-colors"
+                  className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-cream-card text-sm outline-none focus:border-forest transition-colors"
                 >
                   {CITIES.map((c) => (
                     <option key={c}>{c}</option>
@@ -198,7 +198,7 @@ export default function SignupPage() {
                   onChange={(e) => setBudget(e.target.value)}
                   min={50}
                   max={100000}
-                  className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-paper-card text-sm font-mono outline-none focus:border-green transition-colors"
+                  className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-cream-card text-sm font-mono outline-none focus:border-forest transition-colors"
                 />
               </Field>
             </div>
@@ -210,7 +210,7 @@ export default function SignupPage() {
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder={`Flat, street — ${city}`}
                 maxLength={255}
-                className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-paper-card text-sm outline-none focus:border-green transition-colors"
+                className="w-full px-3 py-2.5 rounded-md border border-line-strong bg-cream-card text-sm outline-none focus:border-forest transition-colors"
               />
             </Field>
 
@@ -223,7 +223,7 @@ export default function SignupPage() {
             <button
               type="submit"
               disabled={busy}
-              className="w-full px-4 py-2.5 rounded-md bg-green text-paper text-sm font-medium hover:bg-green-deep transition-colors disabled:opacity-50 active:translate-y-px"
+              className="w-full px-4 py-2.5 rounded-md bg-forest text-cream text-sm font-medium hover:bg-green transition-colors disabled:opacity-50 active:translate-y-px"
             >
               {busy ? "Creating…" : "Create account"}
             </button>
@@ -231,7 +231,7 @@ export default function SignupPage() {
 
           <p className="mt-4 text-sm text-ink-soft">
             Already registered?{" "}
-            <Link href="/login" className="text-green underline">
+            <Link href="/login" className="text-forest underline">
               Sign in
             </Link>
           </p>

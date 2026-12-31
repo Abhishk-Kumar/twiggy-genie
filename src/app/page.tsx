@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import Header from "@/components/header/Header";
 
 // ---- Premium theme classes (from globals.css) ----
@@ -153,43 +154,49 @@ export default function LandingPage() {
               {/* Arch-framed food image */}
               <div className="relative aspect-[4/3] sm:aspect-none mb-8 sm:mb-0">
                 <div
-                  className="absolute inset-0 rounded-t-[48px] overflow-hidden border border-line bg-cream-deep"
+                  className="absolute inset-0 rounded-t-full overflow-hidden border border-line bg-cream-deep"
                 >
-                  <img
+                  <Image
+                    fill
+                    sizes="(max-width: 640px) 100vw, 50vw"
                     src="/images/food-hero.jpg"
                     alt="Assorted vegetarian dishes"
                     className="w-full h-full object-cover"
                   />
                   {/* Arch frame: white gradient top */}
                   <div
-                    className="absolute inset-0 rounded-t-[48px] border-2 border-white/20 pointer-events-none"
+                    className="absolute inset-0 rounded-t-full border-2 border-white/20 pointer-events-none"
                   />
                 </div>
               </div>
 
               {/* Floating dish card 1 */}
               <div
-                className="absolute -top-4 -left-4 sm:-top-6 sm:-left-6 rounded-full bg-cream-card border border-line shadow-paper shadow-[0_4px_12px_rgba(245,158,11,0.25)] p-3 sm:p-4 animate-drift"
+                className="hidden sm:block absolute -top-4 -left-4 sm:-top-6 sm:-left-6 w-14 sm:w-20 h-14 sm:h-20 rounded-full bg-cream-card border border-line shadow-paper shadow-[0_4px_12px_rgba(245,158,11,0.25)] p-3 sm:p-4 animate-drift"
                 style={{ animation: "drift 4s var(--transition-entrance) ease-in-out infinite" }}
                 data-delay="0s"
               >
-                <img
+                <Image
+                  width={80}
+                  height={80}
                   src="/images/dish-1.jpg"
                   alt="Seasonal vegetable selection"
-                  className="w-14 sm:w-20 h-auto rounded-lg object-cover"
+                  className="w-14 sm:w-20 h-14 sm:h-20 rounded-lg object-cover"
                 />
               </div>
 
               {/* Floating dish card 2 */}
               <div
-                className="absolute -bottom-4 -right-6 rounded-full bg-cream-card border border-line shadow-paper shadow-[0_4px_12px_rgba(245,158,11,0.25)] p-3 sm:p-4 animate-drift"
+                className="hidden sm:block absolute -bottom-4 -right-6 w-14 sm:w-20 h-14 sm:h-20 rounded-full bg-cream-card border border-line shadow-paper shadow-[0_4px_12px_rgba(245,158,11,0.25)] p-3 sm:p-4 animate-drift"
                 style={{ animation: "drift 4s var(--transition-entrance) ease-in-out infinite" }}
                 data-delay="0.3s"
               >
-                <img
-src="/images/dish-2.jpg"
-                 alt="Seasonal vegetarian plate"
-                  className="w-14 sm:w-20 h-auto rounded-lg object-cover"
+                <Image
+                  width={80}
+                  height={80}
+                  src="/images/dish-2.jpg"
+                  alt="Seasonal vegetarian plate"
+                  className="w-14 sm:w-20 h-14 sm:h-20 rounded-lg object-cover"
                 />
               </div>
             </div>

@@ -40,6 +40,7 @@ export function CartPanel({
   budget,
   onCheckout,
   onSetQty,
+  onRetry,
 }: {
   // null => still loading; otherwise the live cart (shared with the page).
   cart: CartView | null;
@@ -47,6 +48,7 @@ export function CartPanel({
   budget: number | null;
   onCheckout: () => void;
   onSetQty: (dishId: string, qty: number) => Promise<void>;
+  onRetry?: () => void;
 }) {
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -66,6 +68,15 @@ export function CartPanel({
     return (
       <div className="rounded-xl border border-line bg-cream-card p-4 text-sm text-ink-soft">
         {cartError}
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="ml-2 text-forest underline hover:text-ink"
+          >
+            Retry
+          </button>
+        )}
       </div>
     );
   }

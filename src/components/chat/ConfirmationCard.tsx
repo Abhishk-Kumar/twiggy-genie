@@ -56,6 +56,7 @@ export function ConfirmationCard({
   placed,
   active,
   clicked,
+  placeError,
   onConfirm,
   onEditCart,
 }: {
@@ -64,6 +65,7 @@ export function ConfirmationCard({
   placed: boolean;
   active?: boolean;
   clicked?: boolean;
+  placeError?: string;
   onConfirm: () => void;
   onEditCart: () => void;
 }) {
@@ -152,6 +154,24 @@ export function ConfirmationCard({
             <path d="M2.5 7.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           Order placed
+        </div>
+      ) : placeError ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <p role="alert" className="text-xs text-danger">{placeError}</p>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-md bg-forest text-cream text-sm font-medium hover:bg-green transition-colors active:translate-y-px"
+          >
+            Yes, place order
+          </button>
+          <button
+            type="button"
+            onClick={onEditCart}
+            className="px-4 py-2 rounded-md border border-line-strong text-sm text-ink hover:bg-cream-deep transition-colors active:translate-y-px"
+          >
+            Edit cart
+          </button>
         </div>
       ) : !previewActive ? (
         <p className="mt-4 text-xs text-ink-faint">Outdated, preview again</p>

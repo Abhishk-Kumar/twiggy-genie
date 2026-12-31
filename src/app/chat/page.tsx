@@ -108,6 +108,7 @@ function ChatBody({ me }: { me: Me }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [placedConfirmIds, setPlacedConfirmIds] = useState<Set<string>>(new Set());
   const [clickedConfirmIds, setClickedConfirmIds] = useState<Set<string>>(new Set());
+  const [placeOrderErrors, setPlaceOrderErrors] = useState<Record<string, string>>({});
   const [confirmErrors, setConfirmErrors] = useState<Record<string, string>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -117,6 +118,14 @@ function ChatBody({ me }: { me: Me }) {
   const [cart, setCart] = useState<CartView | null>(null); // null => still loading
   const [cartError, setCartError] = useState<string | null>(null);
   const cartSeq = useRef(0);
+
+  // Count of user-initiated cart +/- changes (direct API calls, not agent
+  // tools). Used to mark older previews outdated when the cart is edited.
+  const [cartChangeCount, setCartChangeCount] = useState(0);
+
+  // Snapshot of cartChangeCount when the newest preview message arrived, so a
+  // later cart +/- edit marks that preview outdated.
+  const [previewCartChange, setPreviewCartChange] = useState(0);
 
   const EMPTY_CART: CartView = {
     restaurant: null,
@@ -192,13 +201,69 @@ function ChatBody({ me }: { me: Me }) {
     }
   }, []);
 
-  // (Re)load the cart whenever a mutating tool output appears.
+  // Load the cart when the chat opens.
+  useEffect(() => {
+    setTimeout(() => loadCart(), 0);
+  }, [loadCart]);
+
+  // (Re)load the cart whenever a mutating tool output appears. Clear the cart
+  // only after a successful place_order; an older, slower /api/cart response
+  // must not overwrite the empty cart (guarded by cartSeq in loadCart).
   useEffect(() => {
     if (mutationSig > processedMutations.current) {
       processedMutations.current = mutationSig;
+      const last = messages[messages.length - 1];
+      const placed = toolPartsOf(last?.parts ?? []).some(
+        (p) => p.type === "tool-place_order" &&
+          p.state === "output-available" && p.output?.ok !== false
+      );
+      if (placed) setTimeout(() => setCart(EMPTY_CART), 0);
       loadCart();
     }
-  }, [mutationSig, loadCart]);
+  }, [mutationSig, messages, loadCart]);
+
+  // Re-enable the confirm button and show an error when a placed click did not
+  // result in a successful place_order (the reply finished without success).
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      let changed = false;
+      const nextErrors = { ...placeOrderErrors };
+      const nextClicked = new Set(clickedConfirmIds);
+      for (const m of messages) {
+        for (const p of toolPartsOf(m.parts)) {
+          if (
+            p.type !== "tool-place_order" ||
+            p.state !== "output-available" ||
+            p.output?.ok !== false
+          )
+            continue;
+          const cid = (p.input as { confirmation_id?: string })?.confirmation_id;
+          if (!cid || !nextClicked.has(cid) || nextErrors[cid]) continue;
+          const raw = p.output?.error;
+          const message =
+            typeof raw === "string"
+              ? raw
+              : (raw as { message?: string } | undefined)?.message ??
+                "Order could not be placed";
+          nextErrors[cid] = message;
+          nextClicked.delete(cid);
+          changed = true;
+        }
+      }
+      if (changed) {
+        setPlaceOrderErrors(nextErrors);
+        setClickedConfirmIds(nextClicked);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [messages, clickedConfirmIds, placeOrderErrors]);
+
+  // Snapshot cart changes when a new preview message arrives, so a later
+  // cart +/- edit marks that preview outdated.
+  useEffect(() => {
+    const timer = setTimeout(() => setPreviewCartChange(cartChangeCount), 0);
+    return () => clearTimeout(timer);
+  }, [messages, cartChangeCount]);
 
   // Read ?msg= from URL and prefill input without auto-sending
   useEffect(() => {
@@ -290,14 +355,6 @@ function ChatBody({ me }: { me: Me }) {
       return;
     }
 
-    // The server deletes the cart on a successful place_order. Clear it
-    // optimistically right away so the panel never shows a stale cart, then
-    // let the place_order mutation output reconcile via loadCart(). The
-    // seq guard in loadCart() prevents an older /api/cart response from
-    // overwriting the empty cart.
-    setCart(EMPTY_CART);
-    setCartError(null);
-
     send("Yes, place the order.");
   }
 
@@ -313,6 +370,8 @@ function ChatBody({ me }: { me: Me }) {
         return;
       }
       setCartError(null);
+      // Mark older previews outdated: the cart content changed.
+      setCartChangeCount((c) => c + 1);
       loadCart();
     },
     [authFetch, loadCart]
@@ -382,8 +441,10 @@ function ChatBody({ me }: { me: Me }) {
                 placedConfirmIds={placedConfirmIds}
                 clickedConfirmIds={clickedConfirmIds}
                 confirmErrors={confirmErrors}
+                placeOrderErrors={placeOrderErrors}
                 newestPreviewCid={previewInfo.newestPreviewCid}
                 lastMutationIdx={previewInfo.lastMutationIdx}
+                cartChangedSince={cartChangeCount > previewCartChange}
                 onConfirm={confirmOrder}
                 onEditCart={() => {
                   setSheetOpen(true);
@@ -473,6 +534,7 @@ function ChatBody({ me }: { me: Me }) {
               budget={me.budget_default}
               onCheckout={() => send("Preview my order, please.")}
               onSetQty={setCartQty}
+              onRetry={loadCart}
             />
           </div>
         </aside>
@@ -520,6 +582,7 @@ function ChatBody({ me }: { me: Me }) {
                 send("Preview my order, please.");
               }}
               onSetQty={setCartQty}
+              onRetry={loadCart}
             />
           </div>
         </div>
@@ -534,8 +597,10 @@ function MessageBubble({
   placedConfirmIds,
   clickedConfirmIds,
   confirmErrors,
+  placeOrderErrors,
   newestPreviewCid,
   lastMutationIdx,
+  cartChangedSince,
   onConfirm,
   onEditCart,
   address,
@@ -546,8 +611,10 @@ function MessageBubble({
   placedConfirmIds: Set<string>;
   clickedConfirmIds: Set<string>;
   confirmErrors: Record<string, string>;
+  placeOrderErrors: Record<string, string>;
   newestPreviewCid: string;
   lastMutationIdx: number;
+  cartChangedSince: boolean;
   onConfirm: (confirmationId: string) => void;
   onEditCart: () => void;
   address: string | null;
@@ -583,10 +650,11 @@ function MessageBubble({
           const placed = placedConfirmIds.has(cid);
           const clicked = clickedConfirmIds.has(cid);
           // A preview is active only if it is the newest preview and no
-          // mutating tool output (cart change or place_order) came after it.
+          // mutating tool output (cart change or place_order) came after it,
+          // and no user cart +/- edit happened after the preview arrived.
           const isNewest = cid === newestPreviewCid;
           const superseded = lastMutationIdx > msgIdx;
-          const active = isNewest && !placed && !superseded;
+          const active = isNewest && !placed && !superseded && !cartChangedSince;
           return (
             <div key={part.toolCallId} className="space-y-2.5">
               <ToolChip part={part} />
@@ -596,6 +664,7 @@ function MessageBubble({
                   placed={placed}
                   active={active}
                   clicked={clicked}
+                  placeError={placeOrderErrors[cid]}
                   onConfirm={() => onConfirm(cid)}
                   onEditCart={onEditCart}
                 />

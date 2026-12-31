@@ -217,6 +217,9 @@ export default function OrdersPage() {
                   )}
                   <span className="font-mono text-sm font-semibold text-ink">₹{o.total}</span>
                 </div>
+                {o.status !== "CANCELLED" && o.status !== "DELIVERED" && o.eta_minutes > 0 && (
+                  <p className="mt-1 text-[10px] text-ink-faint">Demo: delivery time is sped up</p>
+                )}
               </li>
             ))}
           </ul>

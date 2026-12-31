@@ -92,6 +92,7 @@ export function OrderTrackingCard({ orderId, restaurant, total }: { orderId: str
         )}
         {typeof total === "number" && <span className="font-mono">₹{total}</span>}
       </div>
+      <p className="mt-1 text-[10px] text-ink-faint">Demo: delivery time is sped up</p>
 
       {/* Timeline: Placed → … → Delivered */}
       <ol className="mt-4 flex items-center gap-0" aria-label="Order progress">

@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-
 export interface RawToolPart {
   type: string;
   toolCallId: string;
@@ -122,8 +120,6 @@ function describe(part: RawToolPart): { pending: string; done: string; error: st
 }
 
 export function ToolChip({ part }: { part: RawToolPart }) {
-  const [raw, setRaw] = useState(false);
-  const name = toolNameOf(part);
   const { pending, done, error } = describe(part);
   const finished = part.state === "output-available";
   const failed = part.state === "output-error" || (finished && part.output?.ok === false);
@@ -149,23 +145,7 @@ export function ToolChip({ part }: { part: RawToolPart }) {
           }`}
         />
         <span className={streaming && !failed && !finished ? "pulse-soft" : ""}>{label}</span>
-        <button
-          type="button"
-          onClick={() => setRaw((r) => !r)}
-          className="ml-auto font-mono text-[10px] uppercase tracking-wider text-ink-faint hover:text-ink transition-colors"
-          aria-expanded={raw}
-        >
-          {raw ? "hide" : "raw"}
-        </button>
       </div>
-      {raw && (
-        <pre className="mt-2 max-h-48 overflow-auto text-[11px] leading-relaxed font-mono text-ink-soft bg-cream-card rounded p-2 border border-line-strong">
-          {JSON.stringify({ tool: name, input: part.input, output: part.output, error: part.errorText }, null, 2)}
-        </pre>
-      )}
-      {failed && part.errorText && !part.output ? (
-        <p className="mt-1 text-[11px] font-mono">{part.errorText}</p>
-      ) : null}
     </div>
   );
 }

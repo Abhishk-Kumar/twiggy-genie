@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Metadata } from "next";
+import Header from "@/components/header/Header";
 
 // ---- Premium theme classes (from globals.css) ----
 // See globals.css for: --cream, --forest, --saffron, --ink, --paper, --line,
@@ -63,7 +62,6 @@ export default function LandingPage() {
     e.preventDefault();
     const trimmed = input.trim();
     if (!trimmed) return;
-    const router = useRouter();
     router.push("/chat?msg=" + encodeURIComponent(trimmed));
   };
 
@@ -87,32 +85,7 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-cream text-ink relative" style={{ overflowX: "hidden" }}>
-      {/* Header */}
-      <header className="border-b border-line">
-        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center gap-4">
-          <span className="font-display text-xl leading-none">
-            Twiggy <span className="text-marigold">Genie</span>
-          </span>
-          <nav className="ml-auto flex items-center gap-4 text-sm">
-            <Link href="/chat" className="text-ink-soft hover:text-ink transition-colors">
-              Chat
-            </Link>
-            <Link
-              href="/login"
-              className="px-4 py-2 rounded-md bg-forest text-cream font-medium hover:bg-green transition-colors"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/signup"
-              className="px-4 py-2 rounded-md bg-cream border border-line font-medium hover:bg-forest-deep transition-colors"
-            >
-              Sign up
-            </Link>
-          </nav>
-        </div>
-      </header>
-
+      <Header />
       {/* Main content */}
       <main className="flex-1">
         {/* ======================================================================
@@ -140,48 +113,47 @@ export default function LandingPage() {
               {/* Order input with interactive prompt chips */}
               <form
                 onSubmit={handleSubmit}
-                className="mt-6 flex flex-col sm:flex-row gap-3 sm:gap-2"
-                style={{ overflow: "hidden" }}
+                className="mt-6 flex flex-col gap-3"
               >
+                {/* Input field + Send button on one row */}
+                <div className="flex gap-2">
+                  <textarea
+                    placeholder="Ask Genie — dish, craving, budget…"
+                    rows={1}
+                    className="flex-1 rounded-lg border border-line bg-cream-card p-3 text-sm leading-relaxed outline-none"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    className="shrink-0 rounded-lg bg-forest text-cream px-4 py-3 text-sm font-medium hover:bg-green transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Send
+                  </button>
+                </div>
+
                 {/* Prompt chips — clicking types into input */}
                 <div className="flex flex-wrap gap-2">
                   {promptChips.map((chip) => (
                     <button
                       key={chip}
                       type="button"
-                      className="rounded-md bg-cream-card border border-line text-sm font-medium hover:border-green hover:text-green transition-colors"
+                      className="rounded-md border border-line bg-cream-card px-3 py-1.5 text-sm font-medium hover:border-forest hover:text-forest transition-colors active:translate-y-px"
                       onClick={() => setInput(chip)}
                     >
                       {chip}
                     </button>
                   ))}
                 </div>
-
-                {/* Input field */}
-                <div className="flex-1 sm:max-w-xs">
-                  <textarea
-                    placeholder="Ask Genie — dish, craving, budget…"
-                    rows={1}
-                    className="w-full rounded-lg border border-line bg-cream-card p-2 sm:p-3 text-sm leading-relaxed outline-none"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                  />
-                  <button
-                    type="submit"
-                    className="mt-2 rounded-md bg-forest text-cream px-4 py-2 text-sm font-medium hover:bg-green transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    Send
-                  </button>
-                </div>
               </form>
             </div>
 
             {/* RIGHT COLUMN: arch-framed food image + floating dish cards */}
-            <div className="sm:relative sm:pt-0 sm:w-1/2">
+            <div className="relative pt-0 sm:w-1/2">
               {/* Arch-framed food image */}
               <div className="relative aspect-[4/3] sm:aspect-none mb-8 sm:mb-0">
                 <div
-                  className="absolute inset-0 rounded-lg overflow-hidden bg-cream-deep"
+                  className="absolute inset-0 rounded-t-[48px] overflow-hidden border border-line bg-cream-deep"
                 >
                   <img
                     src="/images/food-hero.jpg"
@@ -190,7 +162,7 @@ export default function LandingPage() {
                   />
                   {/* Arch frame: white gradient top */}
                   <div
-                    className="absolute inset-0 rounded-lg border-2 border-white/20"
+                    className="absolute inset-0 rounded-t-[48px] border-2 border-white/20 pointer-events-none"
                   />
                 </div>
               </div>
@@ -203,7 +175,7 @@ export default function LandingPage() {
               >
                 <img
                   src="/images/dish-1.jpg"
-                  alt="Vegetable biryani"
+                  alt="Seasonal vegetable selection"
                   className="w-14 sm:w-20 h-auto rounded-lg object-cover"
                 />
               </div>
@@ -215,8 +187,8 @@ export default function LandingPage() {
                 data-delay="0.3s"
               >
                 <img
-                  src="/images/dish-2.jpg"
-                  alt="Masala dosa"
+src="/images/dish-2.jpg"
+                 alt="Seasonal vegetarian plate"
                   className="w-14 sm:w-20 h-auto rounded-lg object-cover"
                 />
               </div>
@@ -238,30 +210,17 @@ export default function LandingPage() {
               machine-readable code the agent has to relay to you.
             </p>
 
-            {/* Uneven bento grid: one large card and two smaller ones, stacked on mobile */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {GUARDS.map((g, i) => {
-                /* Card sizing: index 0 = large (span 2 columns on md+), indices 1-2 = small (span 1 column),
-                   rest = medium. On sm, all stack to full width. */
-                const isLarge = i === 0;
-                const isSmall = i >= 1 && i <= 2;
-                const cardClass = `rounded-lg border border-line bg-cream-card p-${
-                  isLarge ? "6" : isSmall ? "4" : "5"
-                } ${isLarge ? "col-span-2" : ""} ${isSmall ? "row-span-2" : ""}`;
-
-                return (
-                  <div
-                    key={g.code}
-                    className={cardClass}
-                  >
-                    <p className="font-mono text-sm text-marigold-deep">{g.code}</p>
-                    <h3 className="mt-2 font-display text-lg">{g.title}</h3>
-                    <p className="mt-2 text-cream-soft leading-relaxed">
-                      {g.body}
-                    </p>
-                  </div>
-                );
-              })}
+            {/* Guardrail cards: 1 column on mobile, 3 on md+ */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {GUARDS.map((g) => (
+                <div key={g.code} className="rounded-lg border border-line bg-cream-card p-6">
+                  <p className="font-mono text-sm text-marigold-deep">{g.code}</p>
+                  <h3 className="mt-2 font-display text-lg text-ink">{g.title}</h3>
+                  <p className="mt-2 text-ink-soft leading-relaxed">
+                    {g.body}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -279,46 +238,42 @@ export default function LandingPage() {
           <div className="max-w-7xl mx-auto px-4">
             <h2 className="font-display text-3xl sm:text-4xl mb-8 text-ink">How an order works</h2>
 
-            {/* Large editorial numerals with hairline dividers */}
+            {/* Each step: number + text, hairline between rows */}
             <div className="space-y-6">
-              <div className="flex items-start">
+              <div className="flex items-start gap-3 border-b border-line-soft pb-4 last:border-0 last:pb-0">
                 <p className="font-display text-6xl font-bold text-marigold flex-shrink-0">01</p>
-                <div className="divider-hairline w-64 sm:w-80 mx-3 sm:mx-0" />
                 <div className="flex-1">
-                  <h3 className="font-display text-xl sm:text-2xl">Search</h3>
+                  <h3 className="font-display text-xl sm:text-2xl text-ink">Search</h3>
                   <p className="text-ink-soft leading-relaxed">
                     Dish or restaurant — results carry veg flags, allergens and ratings.
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-start">
+              <div className="flex items-start gap-3 border-b border-line-soft pb-4 last:border-0 last:pb-0">
                 <p className="font-display text-6xl font-bold text-marigold flex-shrink-0">02</p>
-                <div className="divider-hairline w-64 sm:w-80 mx-3 sm:mx-0" />
                 <div className="flex-1">
-                  <h3 className="font-display text-xl sm:text-2xl">Preview</h3>
+                  <h3 className="font-display text-xl sm:text-2xl text-ink">Preview</h3>
                   <p className="text-ink-soft leading-relaxed">
                     A 5-minute confirmation bound to the exact cart and total.
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-start">
+              <div className="flex items-start gap-3 border-b border-line-soft pb-4 last:border-0 last:pb-0">
                 <p className="font-display text-6xl font-bold text-marigold flex-shrink-0">03</p>
-                <div className="divider-hairline w-64 sm:w-80 mx-3 sm:mx-0" />
                 <div className="flex-1">
-                  <h3 className="font-display text-xl sm:text-2xl">Confirm</h3>
+                  <h3 className="font-display text-xl sm:text-2xl text-ink">Confirm</h3>
                   <p className="text-ink-soft leading-relaxed">
                     You approve the itemised total; the model cannot skip this.
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-start">
+              <div className="flex items-start gap-3 border-b border-line-soft pb-4 last:border-0 last:pb-0">
                 <p className="font-display text-6xl font-bold text-marigold flex-shrink-0">04</p>
-                <div className="divider-hairline w-64 sm:w-80 mx-3 sm:mx-0" />
                 <div className="flex-1">
-                  <h3 className="font-display text-xl sm:text-2xl">Track</h3>
+                  <h3 className="font-display text-xl sm:text-2xl text-ink">Track</h3>
                   <p className="text-ink-soft leading-relaxed">
                     Status is computed from time: placed → preparing → out → delivered.
                   </p>

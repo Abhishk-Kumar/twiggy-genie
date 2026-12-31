@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { setToken } from "@/lib/auth-client";
+import Header from "@/components/header/Header";
 
 const DIETS = [
   { value: "veg", label: "Vegetarian" },
@@ -92,11 +93,7 @@ export default function SignupPage() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-cream text-ink">
-      <header className="px-4 h-14 flex items-center">
-        <Link href="/" className="font-display text-xl leading-none">
-          Twiggy <span className="text-forest">Genie</span>
-        </Link>
-      </header>
+      <Header />
       <main className="flex-1 flex items-start justify-center px-4 py-8">
         <div className="w-full max-w-sm">
           <h1 className="font-display text-3xl leading-tight">Create your account</h1>

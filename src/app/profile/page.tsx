@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { fetchMe, authFetch, clearToken, type Me } from "@/lib/auth-client";
+import { fetchMe, authFetch, type Me } from "@/lib/auth-client";
+import Header from "@/components/header/Header";
 
 const DIETS = [
   { value: "veg", label: "Vegetarian" },
@@ -111,29 +112,7 @@ export default function ProfilePage() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col">
-      <header className="sticky top-0 z-30 bg-paper/95 backdrop-blur-sm border-b border-line">
-        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center gap-4">
-          <Link href="/" className="font-display text-xl leading-none">
-            Twiggy <span className="text-marigold">Genie</span>
-          </Link>
-          <nav className="ml-auto flex items-center gap-4 text-sm">
-            <Link href="/chat" className="text-ink-soft hover:text-ink">Chat</Link>
-            <Link href="/orders" className="text-ink-soft hover:text-ink">Orders</Link>
-            <Link href="/profile" className="text-green font-medium">Profile</Link>
-            <button
-              type="button"
-              onClick={() => {
-                clearToken();
-                window.location.href = "/";
-              }}
-              className="text-ink-faint hover:text-ink"
-            >
-              Sign out
-            </button>
-          </nav>
-        </div>
-      </header>
-
+      <Header />
       <main className="flex-1 w-full max-w-lg mx-auto px-4 py-8">
         <h1 className="font-display text-3xl leading-tight">Profile</h1>
         <p className="mt-1.5 text-sm text-ink-soft">

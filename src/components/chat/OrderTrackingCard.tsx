@@ -110,7 +110,10 @@ export function OrderTrackingCard({ orderId, restaurant, total }: { orderId: str
                     reached ? "text-ink" : "text-ink-faint"
                   } hidden sm:block`}
                 >
-                  {stage.split("_").map((w) => w[0]).join("")}
+                  {stage
+                    .split("_")
+                    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+                    .join(" ")}
                 </span>
               </div>
               {!isLast && (

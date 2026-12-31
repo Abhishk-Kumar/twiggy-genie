@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { useChat } from "@ai-sdk/react";
-import { fetchMe, getToken, clearToken, authFetch, type Me } from "@/lib/auth-client";
+import { fetchMe, getToken, authFetch, type Me } from "@/lib/auth-client";
 import { CartPanel, type CartView } from "@/components/chat/CartPanel";
 import { ToolChip, type RawToolPart } from "@/components/chat/ToolChip";
 import { ConfirmationCard } from "@/components/chat/ConfirmationCard";
 import { OrderTrackingCard } from "@/components/chat/OrderTrackingCard";
+import { Markdown } from "@/components/chat/Markdown";
+import { DishCard } from "@/components/chat/DishCard";
+import Header from "@/components/header/Header";
 import Link from "next/link";
 
 const SUGGESTIONS = [
@@ -67,7 +70,7 @@ export default function ChatPage() {
         <div className="mt-6 flex gap-3">
           <Link
             href="/login"
-            className="px-5 py-2.5 rounded-md bg-green text-paper text-sm font-medium hover:bg-green-deep transition-colors active:translate-y-px"
+            className="px-5 py-2.5 rounded-md bg-forest text-cream text-sm font-medium hover:bg-green transition-colors active:translate-y-px"
           >
             Sign in
           </Link>
@@ -131,7 +134,7 @@ function ChatBody({ me }: { me: Me }) {
     const params = new URLSearchParams(window.location.search);
     const msg = params.get("msg");
     if (msg) {
-      setInput(msg);
+      setTimeout(() => setInput(msg), 0);
     }
   }, []);
 
@@ -228,35 +231,7 @@ function ChatBody({ me }: { me: Me }) {
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-cream text-ink relative" style={{ overflowX: "hidden" }}>
-      <header className="sticky top-0 z-30 border-b border-line-strong bg-cream/95 backdrop-blur-sm">
-        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center gap-4">
-          <Link href="/" className="font-display text-xl leading-none">
-            Twiggy <span className="text-forest">Genie</span>
-          </Link>
-          <nav className="ml-auto flex items-center gap-3 sm:gap-4 text-sm">
-            <Link href="/chat" className="text-forest font-medium">
-              Chat
-            </Link>
-            <Link href="/orders" className="text-ink-soft hover:text-ink transition-colors">
-              Orders
-            </Link>
-            <Link href="/profile" className="text-ink-soft hover:text-ink transition-colors">
-              Profile
-            </Link>
-            <button
-              type="button"
-              onClick={() => {
-                clearToken();
-                window.location.href = "/";
-              }}
-              className="text-ink-faint hover:text-ink transition-colors"
-            >
-              Sign out
-            </button>
-          </nav>
-        </div>
-      </header>
-
+      <Header />
       <div className="flex-1 w-full max-w-7xl mx-auto px-4 flex gap-6 items-stretch">
         {/* Chat column */}
         <main className="flex-1 min-w-0 flex flex-col" aria-label="Chat with Genie">
@@ -293,7 +268,7 @@ function ChatBody({ me }: { me: Me }) {
                       key={s}
                       type="button"
                       onClick={() => send(s)}
-                      className="chip-in px-3.5 py-2 rounded-full border border-line-strong bg-paper-card text-sm text-ink-soft hover:border-green hover:text-green transition-colors active:translate-y-px"
+                      className="chip-in px-3.5 py-2 rounded-full border border-line-strong bg-paper-card text-sm text-ink-soft hover:border-forest hover:text-forest transition-colors active:translate-y-px"
                       style={{ animationDelay: `${i * 0.1}s`, animation: 'chipIn 0.3s ease-out forwards' }}
                     >
                       {s}
@@ -370,7 +345,7 @@ function ChatBody({ me }: { me: Me }) {
                 type="submit"
                 disabled={streaming || !input.trim()}
                 aria-label="Send message"
-                className="shrink-0 w-9 h-9 rounded-lg bg-forest text-cream flex items-center justify-center hover:bg-green transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:translate-y-px"
+                className="shrink-0 w-9 h-9 rounded-lg bg-forest text-cream flex items-center justify-center hover:bg-forest transition-colors disabled:opacity-40 disabled:cursor-not-allowed active:translate-y-px"
               >
                 <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
                   <path
@@ -477,7 +452,7 @@ function MessageBubble({
   if (isUser) {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[80%] rounded-xl rounded-br-sm bg-green text-paper px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">
+        <div className="max-w-[80%] rounded-xl rounded-br-sm bg-forest text-paper px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">
           {text}
         </div>
       </div>
@@ -539,16 +514,34 @@ function MessageBubble({
           }
         }
 
+        if (
+          part.state === "output-available" &&
+          part.output &&
+          part.output.ok !== false &&
+          (name === "search_dishes" || name === "get_menu")
+        ) {
+          const output = part.output as { results?: unknown[]; dishes?: unknown[]; count?: number };
+          const items = name === "get_menu" ? (output.dishes ?? []) : (output.results ?? []);
+          if (items.length > 0) {
+            return (
+              <div key={part.toolCallId} className="space-y-2.5">
+                <ToolChip part={part} />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {items.map((dish, idx) => (
+                    <DishCard key={String((dish as { id?: string }).id ?? idx)} dish={dish as never} />
+                  ))}
+                </div>
+              </div>
+            );
+          }
+        }
+
         return <ToolChip key={part.toolCallId} part={part} />;
       })}
 
       {text && (
-        <div
-          className={`text-sm leading-relaxed whitespace-pre-wrap text-ink ${
-            streaming ? "stream-caret" : ""
-          }`}
-        >
-          {text}
+        <div className={`text-sm leading-relaxed text-ink ${streaming ? "stream-caret" : ""}`}>
+          <Markdown text={text} />
         </div>
       )}
       {!text && tools.length === 0 && isLast && streaming && (

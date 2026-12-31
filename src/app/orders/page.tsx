@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { authFetch, clearToken, fetchMe } from "@/lib/auth-client";
+import { authFetch, fetchMe } from "@/lib/auth-client";
+import Header from "@/components/header/Header";
 
 interface OrderItem {
   name: string;
@@ -159,29 +160,7 @@ export default function OrdersPage() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-line-strong bg-cream/95 backdrop-blur-sm">
-        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center gap-4">
-          <Link href="/" className="font-display text-xl leading-none">
-            Twiggy <span className="text-forest">Genie</span>
-          </Link>
-          <nav className="ml-auto flex items-center gap-4 text-sm">
-            <Link href="/chat" className="text-ink-soft hover:text-ink">Chat</Link>
-            <Link href="/orders" className="text-forest font-medium">Orders</Link>
-            <Link href="/profile" className="text-ink-soft hover:text-ink">Profile</Link>
-            <button
-              type="button"
-              onClick={() => {
-                clearToken();
-                window.location.href = "/";
-              }}
-              className="text-ink-faint hover:text-ink"
-            >
-              Sign out
-            </button>
-          </nav>
-        </div>
-      </header>
-
+      <Header />
       <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-8">
         <h1 className="font-display text-3xl leading-tight">Your orders</h1>
 

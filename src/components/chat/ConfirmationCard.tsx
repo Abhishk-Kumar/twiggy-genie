@@ -63,6 +63,8 @@ export function ConfirmationCard({
   onConfirm: () => void;
   onEditCart: () => void;
 }) {
+  const minutesRemaining = useCountdown(output.expires_at);
+
   if (output.ok === false || !output.summary) {
     return (
       <div className="rounded-xl border border-danger/30 bg-danger-soft p-4 max-w-[440px] text-sm text-danger">
@@ -73,7 +75,6 @@ export function ConfirmationCard({
 
   const s = output.summary;
   const highValue = output.requires_high_value_ack;
-  const minutesRemaining = useCountdown(output.expires_at);
   const isExpired = minutesRemaining !== null && minutesRemaining <= 0;
 
   return (
@@ -95,7 +96,11 @@ export function ConfirmationCard({
         </div>
       ) : (
         <ul className="mt-3 divide-y divide-line">
-          {((typeof s.items === "string" ? JSON.parse(s.items) : s.items) as any[]).map((i) => (
+          {((typeof s.items === "string" ? JSON.parse(s.items) : s.items) as Array<{
+            name: string;
+            quantity: number;
+            price: number;
+          }>).map((i) => (
             <li key={i.name} className="flex items-baseline justify-between gap-3 py-2 text-sm">
               <span>
                 <span className="font-mono text-ink-soft">{i.quantity}×</span>{" "}

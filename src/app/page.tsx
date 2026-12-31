@@ -172,31 +172,31 @@ export default function LandingPage() {
 
               {/* Floating dish card 1 */}
               <div
-                className="hidden sm:block absolute -top-4 -left-4 sm:-top-6 sm:-left-6 w-14 sm:w-20 h-14 sm:h-20 rounded-full bg-cream-card border border-line shadow-paper shadow-[0_4px_12px_rgba(245,158,11,0.25)] p-3 sm:p-4 animate-drift"
+                className="hidden sm:block absolute -top-4 -left-4 sm:-top-6 sm:-left-6 w-14 sm:w-20 h-14 sm:h-20 rounded-full bg-cream-card border border-line shadow-paper shadow-[0_4px_12px_rgba(245,158,11,0.25)] overflow-hidden animate-drift"
                 style={{ animation: "drift 4s var(--transition-entrance) ease-in-out infinite" }}
                 data-delay="0s"
               >
                 <Image
-                  width={80}
-                  height={80}
+                  fill
+                  sizes="(max-width: 640px) 56px, 80px"
                   src="/images/dish-1.jpg"
                   alt="Seasonal vegetable selection"
-                  className="w-full h-full object-cover rounded-full"
+                  className="object-cover rounded-full"
                 />
               </div>
 
               {/* Floating dish card 2 */}
               <div
-                className="hidden sm:block absolute -bottom-4 -right-6 w-14 sm:w-20 h-14 sm:h-20 rounded-full bg-cream-card border border-line shadow-paper shadow-[0_4px_12px_rgba(245,158,11,0.25)] p-3 sm:p-4 animate-drift"
+                className="hidden sm:block absolute -bottom-4 -right-6 w-14 sm:w-20 h-14 sm:h-20 rounded-full bg-cream-card border border-line shadow-paper shadow-[0_4px_12px_rgba(245,158,11,0.25)] overflow-hidden animate-drift"
                 style={{ animation: "drift 4s var(--transition-entrance) ease-in-out infinite" }}
                 data-delay="0.3s"
               >
                 <Image
-                  width={80}
-                  height={80}
+                  fill
+                  sizes="(max-width: 640px) 56px, 80px"
                   src="/images/dish-2.jpg"
                   alt="Seasonal vegetarian plate"
-                  className="w-full h-full object-cover rounded-full"
+                  className="object-cover rounded-full"
                 />
               </div>
             </div>

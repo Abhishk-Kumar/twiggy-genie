@@ -112,6 +112,23 @@ function ChatBody({ me }: { me: Me }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  // Cart state lifted into the page so the desktop panel and mobile sheet share
+  // one source of truth and a place_order can clear it immediately.
+  const [cart, setCart] = useState<CartView | null>(null); // null => still loading
+  const [cartError, setCartError] = useState<string | null>(null);
+  const cartSeq = useRef(0);
+
+  const EMPTY_CART: CartView = {
+    restaurant: null,
+    items: [],
+    subtotal: 0,
+    delivery_fee: 0,
+    tax: 0,
+    total: 0,
+    eta_minutes: 0,
+    warnings: [],
+  };
+
   const streaming = status === "streaming" || status === "submitted";
 
   // Count mutating tool outputs that have completed.
@@ -126,14 +143,62 @@ function ChatBody({ me }: { me: Me }) {
     return n;
   }, [messages]);
 
-  // Bump cart on every *new* mutating tool output so the cart panel reloads
-  // even when the mutation count value repeats (e.g. two add_to_cart calls).
+  // Newest preview confirmation id and the index of the last message that
+  // contained a completed mutating tool output (add_to_cart, update_cart_item,
+  // clear_cart, place_order). Used to decide whether a preview card is still
+  // the active one or has been superseded by a later cart change/order.
+  const previewInfo = useMemo(() => {
+    let newestPreviewCid = "";
+    let lastMutationIdx = -1;
+    const mutating = new Set(["add_to_cart", "update_cart_item", "clear_cart", "place_order"]);
+    messages.forEach((m, idx) => {
+      for (const p of toolPartsOf(m.parts)) {
+        const nm = p.type.slice(5);
+        if (
+          nm === "preview_order" &&
+          p.state === "output-available" &&
+          p.output
+        ) {
+          newestPreviewCid = String((p.output as { confirmation_id?: string }).confirmation_id ?? "");
+        }
+        if (mutating.has(nm) && p.state === "output-available") {
+          lastMutationIdx = idx;
+        }
+      }
+    });
+    return { newestPreviewCid, lastMutationIdx };
+  }, [messages]);
+
+  const loadCart = useCallback(async () => {
+    const reqId = ++cartSeq.current;
+    setCartError(null);
+    try {
+      const res = await authFetch("/api/cart");
+      // An older, slower response must never overwrite a newer cart (e.g. the
+      // empty cart set optimistically after place_order).
+      if (reqId !== cartSeq.current) return;
+      if (!res.ok) {
+        setCartError(res.status === 401 ? "Sign in to see your cart" : "Could not load cart");
+        setCart(EMPTY_CART);
+        return;
+      }
+      const data = (await res.json()) as CartView;
+      if (reqId !== cartSeq.current) return;
+      setCart(data);
+    } catch {
+      if (reqId !== cartSeq.current) return;
+      setCartError("Could not load cart");
+      setCart(EMPTY_CART);
+    }
+  }, []);
+
+  // (Re)load the cart whenever a mutating tool output appears.
   useEffect(() => {
     if (mutationSig > processedMutations.current) {
       processedMutations.current = mutationSig;
-      setCartVersion((v) => v + 1);
+      loadCart();
     }
-  }, [mutationSig]);
+  }, [mutationSig, loadCart]);
 
   // Read ?msg= from URL and prefill input without auto-sending
   useEffect(() => {
@@ -225,8 +290,33 @@ function ChatBody({ me }: { me: Me }) {
       return;
     }
 
+    // The server deletes the cart on a successful place_order. Clear it
+    // optimistically right away so the panel never shows a stale cart, then
+    // let the place_order mutation output reconcile via loadCart(). The
+    // seq guard in loadCart() prevents an older /api/cart response from
+    // overwriting the empty cart.
+    setCart(EMPTY_CART);
+    setCartError(null);
+
     send("Yes, place the order.");
   }
+
+  const setCartQty = useCallback(
+    async (dishId: string, qty: number) => {
+      const res = await authFetch("/api/cart", {
+        method: "POST",
+        body: JSON.stringify({ action: "update", dish_id: dishId, quantity: qty }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setCartError(body?.error?.message ?? "Update failed");
+        return;
+      }
+      setCartError(null);
+      loadCart();
+    },
+    [authFetch, loadCart]
+  );
 
   const diet = me.diet && me.diet.trim() ? me.diet : null;
   const allergensEmpty = me.allergens.length === 0;
@@ -284,13 +374,16 @@ function ChatBody({ me }: { me: Me }) {
               </div>
             )}
 
-            {messages.map((m) => (
+            {messages.map((m, msgIdx) => (
               <MessageBubble
                 key={m.id}
                 message={m}
+                msgIdx={msgIdx}
                 placedConfirmIds={placedConfirmIds}
                 clickedConfirmIds={clickedConfirmIds}
                 confirmErrors={confirmErrors}
+                newestPreviewCid={previewInfo.newestPreviewCid}
+                lastMutationIdx={previewInfo.lastMutationIdx}
                 onConfirm={confirmOrder}
                 onEditCart={() => {
                   setSheetOpen(true);
@@ -375,9 +468,11 @@ function ChatBody({ me }: { me: Me }) {
         <aside className="hidden lg:flex w-[330px] shrink-0 flex-col py-6" aria-label="Cart">
           <div className="sticky top-20 flex-1 min-h-0 flex flex-col">
             <CartPanel
-              version={cartVersion}
+              cart={cart}
+              cartError={cartError}
               budget={me.budget_default}
               onCheckout={() => send("Preview my order, please.")}
+              onSetQty={setCartQty}
             />
           </div>
         </aside>
@@ -417,12 +512,14 @@ function ChatBody({ me }: { me: Me }) {
               </button>
             </div>
             <CartPanel
-              version={cartVersion}
+              cart={cart}
+              cartError={cartError}
               budget={me.budget_default}
               onCheckout={() => {
                 setSheetOpen(false);
                 send("Preview my order, please.");
               }}
+              onSetQty={setCartQty}
             />
           </div>
         </div>
@@ -433,18 +530,24 @@ function ChatBody({ me }: { me: Me }) {
 
 function MessageBubble({
   message,
+  msgIdx,
   placedConfirmIds,
   clickedConfirmIds,
   confirmErrors,
+  newestPreviewCid,
+  lastMutationIdx,
   onConfirm,
   onEditCart,
   address,
   streaming,
 }: {
   message: UIMessage;
+  msgIdx: number;
   placedConfirmIds: Set<string>;
   clickedConfirmIds: Set<string>;
   confirmErrors: Record<string, string>;
+  newestPreviewCid: string;
+  lastMutationIdx: number;
   onConfirm: (confirmationId: string) => void;
   onEditCart: () => void;
   address: string | null;
@@ -479,6 +582,11 @@ function MessageBubble({
           const cid = (part.output.confirmation_id as string) ?? "";
           const placed = placedConfirmIds.has(cid);
           const clicked = clickedConfirmIds.has(cid);
+          // A preview is active only if it is the newest preview and no
+          // mutating tool output (cart change or place_order) came after it.
+          const isNewest = cid === newestPreviewCid;
+          const superseded = lastMutationIdx > msgIdx;
+          const active = isNewest && !placed && !superseded;
           return (
             <div key={part.toolCallId} className="space-y-2.5">
               <ToolChip part={part} />
@@ -486,6 +594,8 @@ function MessageBubble({
                   output={part.output as never}
                   address={address}
                   placed={placed}
+                  active={active}
+                  clicked={clicked}
                   onConfirm={() => onConfirm(cid)}
                   onEditCart={onEditCart}
                 />
@@ -494,7 +604,7 @@ function MessageBubble({
                     {confirmErrors[cid]}
                   </p>
                 )}
-                {clicked && !placed && (
+                {clicked && !placed && !active && (
                   <p className="text-xs text-ink-faint">Placing your order…</p>
                 )}
             </div>

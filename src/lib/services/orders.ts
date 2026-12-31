@@ -177,6 +177,66 @@ function cartEtaMinutes(user: UserRow, loaded: LoadedCart): number {
   return computeCartEta(loaded.items.map((i) => i.prep_minutes), travel);
 }
 
+// Simulator: the demo delivers every order 7 minutes after placement, regardless
+// of the real prep+travel ETA. The preview ETA uses prep+travel (orderEta), so to
+// keep preview, tracking and orders on a single source of truth we scale the
+// orderEta by the simulator's progress.
+const SIMULATED_TOTAL_MS = 7 * 60 * 1000;
+
+// Scale an order's real prep+travel ETA by how far the 7-minute simulator has
+// progressed. Returns 0 when delivered or cancelled.
+// `nowMs` is injected so the pure scaling is testable (placed / halfway / delivered / cancelled).
+export function scaleEtaBySimulation(
+  orderEta: number,
+  status: string,
+  placedAt: Date,
+  cancelledAt: Date | null,
+  nowMs: number = Date.now()
+): number {
+  if (status === 'CANCELLED' || status === 'DELIVERED') return 0;
+  const deliveredMs = placedAt.getTime() + SIMULATED_TOTAL_MS;
+  const simulatedMsRemaining = Math.max(0, deliveredMs - nowMs);
+  return Math.ceil((orderEta * simulatedMsRemaining) / SIMULATED_TOTAL_MS);
+}
+
+// Look up prep_minutes for the dishes referenced by an order's items (single
+// batch query). Dishes that no longer exist are treated as 0 prep so a deleted
+// dish never breaks the ETA computation.
+async function loadDishPrep(dishIds: string[]): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  const unique = [...new Set(dishIds.filter(Boolean))];
+  if (unique.length === 0) return map;
+  const rows = await query<{ id: string; prep_minutes: number }>(
+    `SELECT id, prep_minutes FROM dishes WHERE id = ANY($1::text[])`,
+    [unique]
+  );
+  for (const r of rows) {
+    map.set(r.id, Number(r.prep_minutes));
+  }
+  return map;
+}
+
+// Real prep + travel ETA for an order, computed the same way preview does.
+// Falls back safely (0 prep) when a dish no longer exists.
+async function orderEtaMinutes(
+  user: UserRow,
+  items: Array<{ dish_id: string }>,
+  restLat: number | null,
+  restLng: number | null,
+  restCity: string
+): Promise<number> {
+  const city = restCity || user.city || 'Bengaluru';
+  const [ulat, ulng] =
+    user.lat != null && user.lng != null ? [user.lat, user.lng] : getCityCenter(city);
+  const travel =
+    restLat != null && restLng != null
+      ? computeEtaTravelMin(haversineKm(ulat, ulng, restLat, restLng))
+      : 15;
+  const prepMap = await loadDishPrep(items.map((i) => i.dish_id));
+  const maxPrep = items.reduce((max, i) => Math.max(max, prepMap.get(i.dish_id) ?? 0), 0);
+  return maxPrep + travel;
+}
+
 export interface PreviewResult {
   confirmation_id: string;
   expires_at: string;
@@ -522,7 +582,7 @@ async function loadOwnOrder(userId: string, orderId: string) {
 }
 
 export async function trackOrder(userId: string, orderId: string): Promise<TrackResult> {
-  await requireUser(userId);
+  const user = await requireUser(userId);
   const order = await loadOwnOrder(userId, orderId);
   const status = computedStatus(order.placed_at, order.cancelled_at);
 
@@ -538,17 +598,18 @@ export async function trackOrder(userId: string, orderId: string): Promise<Track
     });
   }
 
-  // Simulator delivers 7 minutes after placement; remaining time tracks that clock.
-  const deliveredMs = placedMs + 7 * 60 * 1000;
-  const etaRemaining =
-    status === 'CANCELLED' || status === 'DELIVERED'
-      ? 0
-      : Math.max(0, Math.ceil((deliveredMs - nowMs) / 60000));
+  // The simulator delivers 7 minutes after placement and drives the status, but
+  // the ETA shown to the user is the real prep+travel ETA scaled by the
+  // simulator's progress — so preview, tracking and orders agree on a single
+  // source of truth and a new order shows its real ETA (e.g. 49 min) counting
+  // down to 0 when the demo delivers.
+  const orderEta = await orderEtaMinutes(user, order.items, order.rest_lat, order.rest_lng, order.rest_city);
+  const etaMinutes = scaleEtaBySimulation(orderEta, status, order.placed_at, order.cancelled_at, nowMs);
 
   return {
     order_id: order.id,
     status,
-    eta_minutes: etaRemaining,
+    eta_minutes: etaMinutes,
     total: order.total,
     restaurant: order.rest_name,
     timeline,
@@ -593,16 +654,21 @@ export interface OrderListItem {
 }
 
 export async function listOrders(userId: string): Promise<OrderListItem[]> {
+  const user = await requireUser(userId);
   const rows = await query<{
     id: string;
-    items: Array<{ name: string; quantity: number; price: number }>;
+    items: Array<{ name: string; quantity: number; price: number; dish_id: string }>;
     total: number;
     placed_at: Date;
     cancelled_at: Date | null;
     address_snapshot: string;
     rest_name: string;
+    rest_lat: number;
+    rest_lng: number;
+    rest_city: string;
   }>(
-    `SELECT o.id, o.items, o.total, o.placed_at, o.cancelled_at, o.address_snapshot, r.name AS rest_name
+    `SELECT o.id, o.items, o.total, o.placed_at, o.cancelled_at, o.address_snapshot,
+            r.name AS rest_name, r.lat AS rest_lat, r.lng AS rest_lng, r.city AS rest_city
        FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
       WHERE o.user_id = $1
       ORDER BY o.placed_at DESC
@@ -610,22 +676,22 @@ export async function listOrders(userId: string): Promise<OrderListItem[]> {
     [userId]
   );
 
-  return rows.map((o) => {
-    const status = computedStatus(o.placed_at, o.cancelled_at);
-    const deliveredMs = o.placed_at.getTime() + 7 * 60 * 1000;
-    const eta =
-      status === 'CANCELLED' || status === 'DELIVERED'
-        ? 0
-        : Math.max(0, Math.ceil((deliveredMs - Date.now()) / 60000));
-    return {
-      order_id: o.id,
-      restaurant: o.rest_name,
-      items: o.items,
-      total: o.total,
-      status,
-      eta_minutes: eta,
-      placed_at: o.placed_at.toISOString(),
-      address: o.address_snapshot,
-    };
-  });
+  const nowMs = Date.now();
+  return Promise.all(
+    rows.map(async (o) => {
+      const status = computedStatus(o.placed_at, o.cancelled_at);
+      const orderEta = await orderEtaMinutes(user, o.items, o.rest_lat, o.rest_lng, o.rest_city);
+      const eta = scaleEtaBySimulation(orderEta, status, o.placed_at, o.cancelled_at, nowMs);
+      return {
+        order_id: o.id,
+        restaurant: o.rest_name,
+        items: o.items,
+        total: o.total,
+        status,
+        eta_minutes: eta,
+        placed_at: o.placed_at.toISOString(),
+        address: o.address_snapshot,
+      };
+    })
+  );
 }

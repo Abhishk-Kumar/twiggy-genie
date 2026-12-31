@@ -1,10 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { authFetch } from "@/lib/auth-client";
+import { useState } from "react";
 import { VegDot } from "@/components/indicators";
-
-const ITEM_ANIMATION = "transform translateY(0) opacity-1";
 
 export interface CartItemView {
   dish_id: string;
@@ -38,57 +35,22 @@ const EMPTY: CartView = {
 };
 
 export function CartPanel({
-  version,
+  cart,
+  cartError,
   budget,
   onCheckout,
+  onSetQty,
 }: {
-  version: number;
+  // null => still loading; otherwise the live cart (shared with the page).
+  cart: CartView | null;
+  cartError: string | null;
   budget: number | null;
   onCheckout: () => void;
+  onSetQty: (dishId: string, qty: number) => Promise<void>;
 }) {
-  const [cart, setCart] = useState<CartView>(EMPTY);
-  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
-  const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    const res = await authFetch("/api/cart");
-    if (!res.ok) {
-      setState("error");
-      setError(res.status === 401 ? "Sign in to see your cart" : "Could not load cart");
-      return;
-    }
-    setCart(await res.json());
-    setState("ready");
-  }, []);
-
-  useEffect(() => {
-    setTimeout(() => load(), 0);
-  }, [load, version]);
-
-  async function setQty(dishId: string, qty: number) {
-    setBusyId(dishId);
-    const res = await authFetch("/api/cart", {
-      method: "POST",
-      body: JSON.stringify({ action: "update", dish_id: dishId, quantity: qty }),
-    });
-    setBusyId(null);
-    if (res.ok) {
-      const data = await res.json();
-      setCart((c) => ({ ...c, ...data, items: data.items ?? c.items }));
-      load();
-    } else {
-      const body = await res.json().catch(() => null);
-      setError(body?.error?.message ?? "Update failed");
-    }
-  }
-
-  const pct =
-    budget && budget > 0 ? Math.min(100, Math.round((cart.total / budget) * 100)) : 0;
-  const overBudget = budget != null && cart.total > budget;
-  const nearBudget = budget != null && !overBudget && cart.total > budget * 0.85;
-
-  if (state === "loading") {
+  if (cart === null) {
     return (
       <div className="rounded-xl border border-line bg-cream-card p-4" aria-busy>
         <div className="h-4 w-24 rounded bg-line-strong pulse-soft" />
@@ -100,16 +62,18 @@ export function CartPanel({
     );
   }
 
-  if (state === "error") {
+  if (cartError) {
     return (
       <div className="rounded-xl border border-line bg-cream-card p-4 text-sm text-ink-soft">
-        {error}
-        <button type="button" onClick={load} className="ml-2 text-forest underline">
-          Retry
-        </button>
+        {cartError}
       </div>
     );
   }
+
+  const pct =
+    budget && budget > 0 ? Math.min(100, Math.round((cart.total / budget) * 100)) : 0;
+  const overBudget = budget != null && cart.total > budget;
+  const nearBudget = budget != null && !overBudget && cart.total > budget * 0.85;
 
   return (
     <div className="rounded-xl border border-line-strong bg-cream-card flex flex-col max-h-full overflow-hidden">
@@ -143,7 +107,7 @@ export function CartPanel({
                 <button
                   type="button"
                   aria-label={`Decrease quantity of ${item.name}`}
-                  onClick={() => setQty(item.dish_id, item.quantity - 1)}
+                  onClick={() => onSetQty(item.dish_id, item.quantity - 1)}
                   disabled={busyId === item.dish_id}
                   className="w-6 h-6 rounded border border-line-strong text-ink-soft hover:bg-forest-deep transition-colors disabled:opacity-40 flex items-center justify-center text-sm leading-none active:translate-y-px"
                 >
@@ -155,7 +119,7 @@ export function CartPanel({
                 <button
                   type="button"
                   aria-label={`Increase quantity of ${item.name}`}
-                  onClick={() => setQty(item.dish_id, item.quantity + 1)}
+                  onClick={() => onSetQty(item.dish_id, item.quantity + 1)}
                   disabled={busyId === item.dish_id}
                   className="w-6 h-6 rounded border border-line-strong text-ink-soft hover:bg-forest-deep transition-colors disabled:opacity-40 flex items-center justify-center text-sm leading-none active:translate-y-px"
                 >

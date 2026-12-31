@@ -54,12 +54,16 @@ export function ConfirmationCard({
   output,
   address,
   placed,
+  active,
+  clicked,
   onConfirm,
   onEditCart,
 }: {
   output: PreviewOutput;
   address: string | null;
   placed: boolean;
+  active?: boolean;
+  clicked?: boolean;
   onConfirm: () => void;
   onEditCart: () => void;
 }) {
@@ -76,6 +80,8 @@ export function ConfirmationCard({
   const s = output.summary;
   const highValue = output.requires_high_value_ack;
   const isExpired = minutesRemaining !== null && minutesRemaining <= 0;
+
+  const previewActive = active !== false && !placed && !isExpired;
 
   return (
     <div className="rounded-xl border border-line-strong bg-cream-card p-4 max-w-[440px]">
@@ -147,19 +153,18 @@ export function ConfirmationCard({
           </svg>
           Order placed
         </div>
+      ) : !previewActive ? (
+        <p className="mt-4 text-xs text-ink-faint">Outdated, preview again</p>
       ) : (
         <div className="mt-4 flex flex-wrap gap-2">
-          {isExpired ? (
-            <p className="text-xs text-marigold-deep">Preview expired</p>
-          ) : (
-            <button
-              type="button"
-              onClick={onConfirm}
-              className="px-4 py-2 rounded-md bg-forest text-cream text-sm font-medium hover:bg-green transition-colors active:translate-y-px"
-            >
-              Yes, place order
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={clicked}
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-md bg-forest text-cream text-sm font-medium hover:bg-green transition-colors active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {clicked ? "Placing…" : "Yes, place order"}
+          </button>
           <button
             type="button"
             onClick={onEditCart}
@@ -170,7 +175,7 @@ export function ConfirmationCard({
         </div>
       )}
 
-      {highValue && !placed && !isExpired && (
+      {highValue && !placed && !isExpired && previewActive && (
         <p className="mt-2 text-xs text-marigold-deep">
           This total is above ₹2,000 — Genie will ask you to confirm once more before placing.
         </p>

@@ -29,7 +29,7 @@ interface ToolOutput {
 }
 
 // Readable chip copy: what Genie is doing, in ordering language.
-function describe(part: RawToolPart): { pending: string; done: string; error: string } {
+function describe(part: RawToolPart, countOverride?: number): { pending: string; done: string; error: string } {
   const name = toolNameOf(part);
   const input = (part.input || {}) as Record<string, unknown>;
   const output = (part.output || {}) as ToolOutput;
@@ -47,7 +47,7 @@ function describe(part: RawToolPart): { pending: string; done: string; error: st
     }
     case "search_dishes": {
       const q = input.query ? `“${input.query}”` : "under your filters";
-      const n = output?.count;
+      const n = countOverride ?? output?.count;
       return {
         pending: `Searching dishes · ${q}`,
         done: ok ? `Found ${n} dish${n === 1 ? "" : "es"}` : "Dish search failed",
@@ -119,8 +119,8 @@ function describe(part: RawToolPart): { pending: string; done: string; error: st
   }
 }
 
-export function ToolChip({ part }: { part: RawToolPart }) {
-  const { pending, done, error } = describe(part);
+export function ToolChip({ part, countOverride }: { part: RawToolPart; countOverride?: number }) {
+  const { pending, done, error } = describe(part, countOverride);
   const finished = part.state === "output-available";
   const failed = part.state === "output-error" || (finished && part.output?.ok === false);
   const streaming = part.state === "input-streaming" || part.state === "input-available" || !finished;

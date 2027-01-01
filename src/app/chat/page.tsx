@@ -50,6 +50,34 @@ function toolPartsOf(parts: unknown[]): RawToolPart[] {
   return parts.filter(isToolPart);
 }
 
+// Derive simple ordering constraints from the user's query so dish cards can
+// surface relevant badges (spice level, peanut-free). No model call involved.
+function parseConstraints(query: string): { max_total?: number; allergens?: string[]; within_minutes?: number } | undefined {
+  const q = query.toLowerCase();
+  const allergens: string[] = [];
+  if (/no\s*peanut/.test(q)) allergens.push('peanut');
+  if (/no\s*dairy/.test(q)) allergens.push('dairy');
+  if (/no\s*egg/.test(q)) allergens.push('egg');
+  if (/no\s*gluten/.test(q)) allergens.push('gluten');
+  if (/no\s*soy/.test(q)) allergens.push('soy');
+  if (/no\s*shellfish/.test(q)) allergens.push('shellfish');
+  if (/no\s*tree.?nut/.test(q)) allergens.push('tree_nut');
+
+  let max_total: number | undefined;
+  const m = q.match(/under\s*₹?\s*(\d+)/);
+  if (m) max_total = Number(m[1]);
+
+  let within_minutes: number | undefined;
+  const w = q.match(/in\s*(\d+)\s*min/);
+  if (w) within_minutes = Number(w[1]);
+
+  const out: { max_total?: number; allergens?: string[]; within_minutes?: number } = {};
+  if (max_total != null) out.max_total = max_total;
+  if (allergens.length > 0) out.allergens = allergens;
+  if (within_minutes != null) out.within_minutes = within_minutes;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export default function ChatPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -697,28 +725,39 @@ function MessageBubble({
           const output = part.output as { results?: unknown[]; dishes?: unknown[]; count?: number };
           const items = name === "get_menu" ? (output.dishes ?? []) : (output.results ?? []);
           if (items.length > 0) {
+            // Dedupe by dish id+name so the assistant count matches rendered cards.
             const seen = new Set<string>();
             const unique = items.filter((dish) => {
               const id = (dish as { id?: string }).id;
-              if (id && seen.has(id)) return false;
-              if (id) seen.add(id);
+              const nm = (dish as { name?: string }).name;
+              const key = `${id ?? ''}|${nm ?? ''}`;
+              if (seen.has(key)) return false;
+              seen.add(key);
               return true;
             });
             const inputQuery = String((part.input as { query?: string })?.query ?? "").toLowerCase();
             const ordered = inputQuery.includes("spicy")
               ? unique.sort((a, b) => (b as { spice_level?: number }).spice_level! - (a as { spice_level?: number }).spice_level!)
               : unique;
+            // Curated shortlist: show at most 6 cards; assistant count matches rendered cards.
+            const rendered = ordered.slice(0, 6);
+            const constraints = parseConstraints(inputQuery);
             return (
               <div key={part.toolCallId} className="space-y-2.5">
-                <ToolChip part={part} />
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {ordered.slice(0, 6).map((dish, idx) => (
-                    <DishCard
-                      key={String((dish as { id?: string }).id ?? idx)}
-                      dish={dish as never}
-                      onAdd={() => onAdd((dish as { name?: string }).name || "")}
-                    />
-                  ))}
+                <ToolChip part={part} countOverride={rendered.length} />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {rendered.map((dish, idx) => {
+                    const id = (dish as { id?: string }).id ?? '';
+                    const nm = (dish as { name?: string }).name ?? '';
+                    return (
+                      <DishCard
+                        key={`${id}|${nm}|${idx}`}
+                        dish={dish as never}
+                        onAdd={() => onAdd((dish as { name?: string }).name || "")}
+                        constraints={constraints}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             );

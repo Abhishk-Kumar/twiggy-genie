@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { query } from '../../db';
 import { addToCart, viewCart } from '../cart';
-import { previewOrder, placeOrder } from '../orders';
+import { listOrders, previewOrder, placeOrder, trackOrder } from '../orders';
 
 // Use Node's crypto module
 const { randomUUID } = require('crypto');
@@ -129,6 +129,70 @@ describe('Order Integration Tests', () => {
       const cart = await viewCart(userId);
       expect(cart.items).toHaveLength(1);
       expect(cart.items[0].name).toBe('Veg Thali');
+    });
+  });
+
+  describe('items normalization (stored as TEXT JSON)', () => {
+    async function insertOrderWithItems(itemsJson: string): Promise<string> {
+      const orderId = randomUUID();
+      await query(
+        `INSERT INTO orders (id, user_id, restaurant_id, items, subtotal, delivery_fee, tax, total, address_snapshot)
+         VALUES ($1, $2, 'r-001', $3, 200, 25, 10, 235, 'HSR Layout, Bengaluru (eval)')`,
+        [orderId, userId, itemsJson]
+      );
+      return orderId;
+    }
+
+    it('listOrders parses items stored as a JSON string into an array', async () => {
+      await insertOrderWithItems(
+        JSON.stringify([{ dish_id: 'd-veg-1', name: 'Veg Thali', quantity: 2, price: 100 }])
+      );
+
+      const orders = await listOrders(userId);
+      expect(orders).toHaveLength(1);
+      expect(orders[0].order_id).toBeDefined();
+      expect(orders[0].restaurant).toBe('Test Restaurant');
+      expect(orders[0].items).toEqual([
+        { dish_id: 'd-veg-1', name: 'Veg Thali', quantity: 2, price: 100 },
+      ]);
+      expect(orders[0].total).toBe(235);
+    });
+
+    it('trackOrder works when items are stored as a JSON string', async () => {
+      const orderId = await insertOrderWithItems(
+        JSON.stringify([{ dish_id: 'd-veg-1', name: 'Veg Thali', quantity: 1, price: 100 }])
+      );
+
+      const tracking = await trackOrder(userId, orderId);
+      expect(tracking.order_id).toBe(orderId);
+      expect(tracking.restaurant).toBe('Test Restaurant');
+      expect(typeof tracking.status).toBe('string');
+      expect(typeof tracking.eta_minutes).toBe('number');
+    });
+
+    it('listOrders returns [] for null and invalid items', async () => {
+      await insertOrderWithItems('not-json');
+      await insertOrderWithItems('null');
+      await insertOrderWithItems('[]');
+
+      const orders = await listOrders(userId);
+      expect(orders).toHaveLength(3);
+      for (const order of orders) {
+        expect(Array.isArray(order.items)).toBe(true);
+        expect(order.items).toEqual([]);
+      }
+    });
+
+    it('listOrders passes real arrays through untouched', async () => {
+      await query(
+        `INSERT INTO orders (id, user_id, restaurant_id, items, subtotal, total, address_snapshot)
+         VALUES ($1, $2, 'r-001', '[{"dish_id":"d-veg-1","name":"Veg Thali","quantity":1,"price":100}]', 100, 100, 'HSR Layout, Bengaluru (eval)')`,
+        [randomUUID(), userId]
+      );
+
+      const orders = await listOrders(userId);
+      expect(orders).toHaveLength(1);
+      expect(orders[0].items).toEqual([{ dish_id: 'd-veg-1', name: 'Veg Thali', quantity: 1, price: 100 }]);
     });
   });
 });

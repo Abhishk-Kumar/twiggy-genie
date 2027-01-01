@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { OrderTrackingCard } from "@/components/chat/OrderTrackingCard";
+import { normalizeItems } from "@/lib/services/utils";
 
 interface OrderItem {
   name: string;
@@ -26,35 +27,6 @@ interface OrderRow {
   eta_minutes: number;
   placed_at: string;
   address: string;
-}
-
-function normalizeItems(raw: unknown): OrderItem[] {
-  let value = raw;
-  if (typeof value === "string") {
-    try {
-      value = JSON.parse(value);
-    } catch {
-      return [];
-    }
-  }
-  if (!Array.isArray(value)) return [];
-
-  const items: OrderItem[] = [];
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") continue;
-    const record = entry as Record<string, unknown>;
-    const name = typeof record.name === "string" ? record.name.trim() : "";
-    if (!name) continue;
-
-    const quantity = Number(record.quantity);
-    const price = Number(record.price);
-    items.push({
-      name,
-      quantity: Number.isFinite(quantity) && quantity > 0 ? Math.trunc(quantity) : 1,
-      price: Number.isFinite(price) && price > 0 ? price : 0,
-    });
-  }
-  return items;
 }
 
 function formatPlacedAt(raw: unknown): string {

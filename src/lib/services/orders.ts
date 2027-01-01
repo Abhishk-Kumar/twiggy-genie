@@ -5,6 +5,7 @@ import { getUserById, allergensToString, UserRow } from './auth';
 import { loadCartRows, CartRow, CartWarning } from './cart';
 import { checkAllergenBlock, checkDietBlock } from './guardrails';
 import { normalizeAllergens } from './allergens';
+import { normalizeItems } from './utils';
 import {
   computeSubtotal,
   computeDeliveryFee,
@@ -578,6 +579,10 @@ async function loadOwnOrder(userId: string, orderId: string) {
       'Use the order id returned by place_order.'
     );
   }
+  // items are stored as a TEXT JSON string in this schema — never call .map()
+  // on the raw value. Normalize once here so every downstream reader gets an array.
+  // Stored items always carry dish_id (placeOrder writes it), so the cast is sound.
+  order.items = normalizeItems(order.items) as Array<{ dish_id: string; name: string; quantity: number; price: number }>;
   return order;
 }
 
@@ -679,13 +684,21 @@ export async function listOrders(userId: string): Promise<OrderListItem[]> {
   const nowMs = Date.now();
   return Promise.all(
     rows.map(async (o) => {
+      // items are stored as a TEXT JSON string — normalize before any .map()
+      const items = normalizeItems(o.items);
       const status = computedStatus(o.placed_at, o.cancelled_at);
-      const orderEta = await orderEtaMinutes(user, o.items, o.rest_lat, o.rest_lng, o.rest_city);
+      const orderEta = await orderEtaMinutes(
+        user,
+        items as Array<{ dish_id: string }>,
+        o.rest_lat,
+        o.rest_lng,
+        o.rest_city
+      );
       const eta = scaleEtaBySimulation(orderEta, status, o.placed_at, o.cancelled_at, nowMs);
       return {
         order_id: o.id,
         restaurant: o.rest_name,
-        items: o.items,
+        items,
         total: o.total,
         status,
         eta_minutes: eta,

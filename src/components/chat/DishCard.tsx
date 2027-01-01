@@ -26,12 +26,23 @@ interface DishCardProps {
   onAdd?: () => void;
 }
 
+function dishImage(dishId: string): string {
+  return `/images/dish-${dishId.charCodeAt(0) % 2 === 0 ? 1 : 2}.jpg`;
+}
+
 export function DishCard({ dish, onAdd }: DishCardProps) {
   const unsafe = !dish.safe_for_you && dish.safe_for_you !== undefined;
   return (
     <Card bordered shadow className="overflow-hidden flex flex-col">
-      <div className="flex items-start gap-3 mb-3">
-        <div className="flex-1">
+      <div className="flex items-start gap-3">
+        <div className="shrink-0">
+          <img
+            src={dishImage(dish.id)}
+            alt={dish.name}
+            className="w-44 h-32 rounded-xl object-cover border border-line bg-cream-card"
+          />
+        </div>
+        <div className="flex-1 min-w-0">
           <div className="flex items-start gap-2 mb-2">
             <h4 className="font-display text-sm text-ink leading-tight">{dish.name}</h4>
             {unsafe && (
@@ -56,19 +67,19 @@ export function DishCard({ dish, onAdd }: DishCardProps) {
             <p className="mt-1 text-[10px] text-danger">{dish.unsafe_reasons.join(", ")}</p>
           )}
         </div>
-        <div className="shrink-0">
+        <div className="shrink-0 flex flex-col gap-1.5">
           <button
             type="button"
             disabled={unsafe || !onAdd}
             onClick={onAdd}
-            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+            className={`w-[90px] py-1.5 rounded-md text-xs font-medium text-center transition-colors ${
               unsafe || !onAdd
-                ? "border border-line-strong text-ink-soft bg-paper-deep hover:bg-paper-deep"
-                : "bg-forest text-cream hover:bg-green"
+                ? "border border-line-strong text-ink-soft bg-paper-deep hover:bg-paper-deep disabled:cursor-not-allowed"
+                : "bg-forest text-cream hover:bg-green active:bg-green"
             }`}
             aria-label={unsafe ? "Unsafe for your profile" : `Add ${dish.name} to cart`}
           >
-            +
+            Add
           </button>
         </div>
       </div>

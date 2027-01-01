@@ -21,6 +21,7 @@ export function OrderTrackingCard({ orderId, restaurant, total }: { orderId: str
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async () => {
+    setError(null);
     const res = await authFetch(`/api/orders/${orderId}`);
     if (!res.ok) {
       const body = await res.json().catch(() => null);

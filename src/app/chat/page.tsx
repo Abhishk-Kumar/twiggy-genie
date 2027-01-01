@@ -106,10 +106,43 @@ function ChatBody({ me }: { me: Me }) {
     });
   }, []);
 
+  // Persist chat history across reloads in localStorage (no schema change).
+  const [history, setHistory] = useState<UIMessage[]>([]);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    let raw: string | null = null;
+    try {
+      raw = localStorage.getItem(`twiggy_chat_${me.id}`);
+    } catch {
+      raw = null;
+    }
+    let parsed: UIMessage[] = [];
+    if (raw) {
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        parsed = [];
+      }
+    }
+    setHistory(parsed);
+    setHydrated(true);
+  }, [me.id]);
+
   const { messages, sendMessage, status, error, clearError } = useChat({
     transport,
-    messages: [],
+    messages: hydrated ? history : [],
   });
+
+  const streaming = status === "streaming" || status === "submitted";
+
+  useEffect(() => {
+    if (!hydrated || streaming) return;
+    try {
+      localStorage.setItem(`twiggy_chat_${me.id}`, JSON.stringify(messages));
+    } catch {
+      // Best-effort persistence: localStorage unavailable or over quota.
+    }
+  }, [messages, streaming, hydrated, me.id]);
 
   const [input, setInput] = useState("");
   const [cartVersion, setCartVersion] = useState(0);
@@ -139,8 +172,6 @@ function ChatBody({ me }: { me: Me }) {
     eta_minutes: 0,
     warnings: [],
   };
-
-  const streaming = status === "streaming" || status === "submitted";
 
   const mutationSig = useMemo(() => {
     const mutating = new Set(["add_to_cart", "update_cart_item", "clear_cart", "place_order"]);

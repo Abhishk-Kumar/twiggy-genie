@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { normalizeItems } from "@/lib/services/utils";
 
 interface PreviewOutput {
   ok?: boolean;
@@ -104,11 +105,7 @@ export function ConfirmationCard({
         </div>
       ) : (
         <ul className="mt-3 divide-y divide-line">
-          {((typeof s.items === "string" ? JSON.parse(s.items) : s.items) as Array<{
-            name: string;
-            quantity: number;
-            price: number;
-          }>).map((i) => (
+          {normalizeItems(s.items).map((i) => (
             <li key={i.name} className="flex items-baseline justify-between gap-3 py-2 text-sm">
               <span>
                 <span className="font-mono text-ink-soft">{i.quantity}×</span>{" "}

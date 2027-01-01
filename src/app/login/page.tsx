@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { setToken } from "@/lib/auth-client";
+import { setToken, fetchMe } from "@/lib/auth-client";
 import Header from "@/components/header/Header";
 import { Footer } from "@/components/ui/Footer";
 import { Button } from "@/components/ui/Button";
@@ -37,6 +37,17 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Already signed in? The login page has nothing to offer — go to chat.
+  useEffect(() => {
+    let mounted = true;
+    fetchMe().then((me) => {
+      if (mounted && me) router.push("/chat");
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [router]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

@@ -14,6 +14,7 @@ import {
   cancelWindowCheck 
 } from '../guardrails'
 import { normalizeAllergen, normalizeAllergens, ALLERGEN_VOCAB } from '../allergens'
+import { dishSafety } from '../catalog'
 
 describe('allergen normalisation', () => {
   it('canonicalises every vocabulary synonym', () => {
@@ -107,18 +108,34 @@ describe('Guardrail Rules', () => {
   describe('checkDietBlock', () => {
     it('should block non-veg dish with egg for veg diet', () => {
       const result = checkDietBlock('veg', { veg_type: 'nonveg', jain_friendly: false, allergens: ['egg'] })
-      expect(result).toEqual({ blocked: true, reason: 'contains egg; your diet is veg' })
+      expect(result).toEqual({ blocked: true, reason: 'Not vegetarian — your diet is veg' })
     })
 
-    it('should allow veg dish for veg diet (no egg/dairy)', () => {
-      // Function returns null when no egg/dairy allergens present
+    it('should block non-veg dish without egg/dairy for veg diet', () => {
+      // Previously (bug) returned null: a non-veg dish with no egg/dairy
+      // allergen wrongly passed a vegetarian diet.
       const result = checkDietBlock('veg', { veg_type: 'nonveg', jain_friendly: false, allergens: [] })
+      expect(result).toEqual({ blocked: true, reason: 'Not vegetarian — your diet is veg' })
+    })
+
+    it('should block egg dish for veg diet', () => {
+      const result = checkDietBlock('veg', { veg_type: 'egg', jain_friendly: false, allergens: [] })
+      expect(result).toEqual({ blocked: true, reason: 'Not vegetarian — your diet is veg' })
+    })
+
+    it('should allow veg dish for veg diet', () => {
+      const result = checkDietBlock('veg', { veg_type: 'veg', jain_friendly: false, allergens: [] })
       expect(result).toBeNull()
     })
 
     it('should block eggetarian with non-veg', () => {
       const result = checkDietBlock('eggetarian', { veg_type: 'nonveg', jain_friendly: true, allergens: [] })
-      expect(result).toEqual({ blocked: true, reason: 'non-veg; your diet is eggetarian' })
+      expect(result).toEqual({ blocked: true, reason: 'Non-veg — your diet is eggetarian' })
+    })
+
+    it('should allow egg dish for eggetarian diet', () => {
+      const result = checkDietBlock('eggetarian', { veg_type: 'egg', jain_friendly: false, allergens: [] })
+      expect(result).toBeNull()
     })
 
     it('should allow Jain-friendly dish for jain diet', () => {
@@ -128,7 +145,35 @@ describe('Guardrail Rules', () => {
 
     it('should block non-Jain-friendly for jain diet', () => {
       const result = checkDietBlock('jain', { veg_type: 'veg', jain_friendly: false, allergens: [] })
-      expect(result).toEqual({ blocked: true, reason: 'not Jain-friendly' })
+      expect(result).toEqual({ blocked: true, reason: 'Not Jain-friendly — your diet is jain' })
+    })
+  })
+
+  describe('dishSafety (catalog)', () => {
+    it('flags allergen dishes as unsafe with friendly text', () => {
+      const user = { diet: 'veg', allergens: ['peanut'] } as any
+      const dish = { veg_type: 'veg', jain_friendly: false, allergens: ['peanut'] } as any
+      const s = dishSafety(user, dish)
+      expect(s.safe_for_you).toBe(false)
+      expect(s.unsafe_reasons.join(' ')).not.toContain('ALLERGEN_BLOCKED')
+      expect(s.unsafe_reasons.join(' ')).toContain('peanut')
+    })
+
+    it('flags non-veg dishes as unsafe with friendly text (no raw codes)', () => {
+      const user = { diet: 'veg', allergens: [] } as any
+      const dish = { veg_type: 'nonveg', jain_friendly: false, allergens: [] } as any
+      const s = dishSafety(user, dish)
+      expect(s.safe_for_you).toBe(false)
+      expect(s.unsafe_reasons.join(' ')).not.toContain('DIET_BLOCKED')
+      expect(s.unsafe_reasons.join(' ')).toContain('Not vegetarian')
+    })
+
+    it('marks safe dishes safe_for_you with no reasons', () => {
+      const user = { diet: 'veg', allergens: [] } as any
+      const dish = { veg_type: 'veg', jain_friendly: false, allergens: [] } as any
+      const s = dishSafety(user, dish)
+      expect(s.safe_for_you).toBe(true)
+      expect(s.unsafe_reasons).toHaveLength(0)
     })
   })
 

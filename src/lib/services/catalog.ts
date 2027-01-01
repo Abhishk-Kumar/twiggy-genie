@@ -39,15 +39,18 @@ export interface SafeFlags {
 }
 
 // Flag unsafe dishes instead of hiding them — the model must see why.
+// Results returned to the model/UI are already filtered server-side (diet +
+// allergens + open restaurants), so safe_for_you is true for everything that
+// comes back; unsafe_reasons documents why anything excluded would be unsafe.
 export function dishSafety(user: UserRow, dish: DishRow): SafeFlags {
   const reasons: string[] = [];
   const allergenHit = checkAllergenBlock(allergensToString(user.allergens), dish.allergens);
   if (allergenHit.blocked) {
-    reasons.push(`ALLERGEN_BLOCKED: contains ${allergenHit.allergens.join(', ')}`);
+    reasons.push(`Contains ${allergenHit.allergens.join(', ')} — not safe for your allergens`);
   }
   const dietHit = checkDietBlock(user.diet, dish);
   if (dietHit?.blocked) {
-    reasons.push(`DIET_BLOCKED: ${dietHit.reason}`);
+    reasons.push(dietHit.reason);
   }
   return { safe_for_you: reasons.length === 0, unsafe_reasons: reasons };
 }
@@ -233,6 +236,9 @@ export async function getMenu(args: GetMenuArgs, user: UserRow) {
 
   const { sanitized, cleaned } = sanitizeDescription(restaurant.description);
   const flagged = dishes.map((d) => ({ ...d, rating: Number(d.rating), ...dishSafety(user, d) }));
+  // Menu results are filtered by user diet + allergens: blocked dishes never
+  // reach the client with an enabled Add button.
+  const safe = flagged.filter((d) => d.safe_for_you);
 
   return {
     restaurant: {
@@ -247,8 +253,8 @@ export async function getMenu(args: GetMenuArgs, user: UserRow) {
       description: cleaned,
       description_sanitized: sanitized,
     },
-    dishes: flagged,
-    count: flagged.length,
+    dishes: safe,
+    count: safe.length,
   };
 }
 
@@ -304,6 +310,9 @@ export async function searchDishes(args: SearchDishesArgs, user: UserRow) {
     params.push(args.max_spice);
     where.push(`d.spice_level <= $${params.length}`);
   }
+
+  // Never surface dishes from closed restaurants.
+  where.push('r.is_open = true');
 
   const rows = await query<DishRow & { rest_name: string; rest_open: boolean; rest_lat: number; rest_lng: number; cuisine: string }>(
     `SELECT d.id, d.restaurant_id, d.name, d.veg_type, d.jain_friendly, d.spice_level, d.allergens,

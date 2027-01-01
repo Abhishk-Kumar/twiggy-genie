@@ -711,8 +711,8 @@ function MessageBubble({
             return (
               <div key={part.toolCallId} className="space-y-2.5">
                 <ToolChip part={part} />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {ordered.map((dish, idx) => (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {ordered.slice(0, 6).map((dish, idx) => (
                     <DishCard
                       key={String((dish as { id?: string }).id ?? idx)}
                       dish={dish as never}

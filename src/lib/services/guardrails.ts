@@ -48,21 +48,17 @@ export function checkAllergenBlock(userAllergens: string, dishAllergens: string[
 // dish: { veg_type, jain_friendly, allergens }
 export function checkDietBlock(userDiet: string, dish: { veg_type: string; jain_friendly: boolean; allergens: string[] }): { blocked: boolean; reason: string } | null {
   if (userDiet === 'veg') {
+    // A vegetarian orders no meat, poultry, fish or egg: every non-veg_type
+    // dish is blocked, not just ones that happen to carry egg/dairy allergens.
     if (dish.veg_type !== 'veg') {
-      const allergen = dish.allergens.find(a => a === 'egg' || a === 'dairy');
-      if (allergen) return { blocked: true, reason: `contains ${allergen}; your diet is veg` };
+      return { blocked: true, reason: `Not vegetarian — your diet is ${userDiet}` };
     }
   }
   if (userDiet === 'eggetarian') {
-    if (dish.veg_type === 'nonveg') return { blocked: true, reason: 'non-veg; your diet is eggetarian' };
-    if (!dish.veg_type && dish.allergens.includes('egg')) return { blocked: true, reason: 'contains egg; your diet is eggetarian' };
+    if (dish.veg_type === 'nonveg') return { blocked: true, reason: `Non-veg — your diet is ${userDiet}` };
   }
   if (userDiet === 'jain') {
-    if (!dish.jain_friendly) return { blocked: true, reason: 'not Jain-friendly' };
-    // Check for garlic/onion - common Jain avoidance not in allergen list
-    const commonJain = ['garlic', 'onion'];
-    const hasCommonJain = dish.allergens.some((a) => commonJain.includes(a.toLowerCase()));
-    if (hasCommonJain) return { blocked: true, reason: `contains ${hasCommonJain ? 'garlic/onion' : ''}; your diet is jain` };
+    if (!dish.jain_friendly) return { blocked: true, reason: `Not Jain-friendly — your diet is ${userDiet}` };
   }
   if (userDiet === 'nonveg') {
     // nonveg has no restrictions in our system

@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { query } from '../../db';
 import { addToCart, viewCart } from '../cart';
 import { listOrders, previewOrder, placeOrder, trackOrder } from '../orders';
+import { searchDishes, searchRestaurants } from '../catalog';
 
 // Use Node's crypto module
 const { randomUUID } = require('crypto');
@@ -81,7 +82,8 @@ describe('Order Integration Tests', () => {
 
   describe('budget enforcement', () => {
     it('should block order exceeding budget', async () => {
-      await addToCart(userId, 'd-nonveg-1', 3); // 3 * 200 = 600 subtotal, total ~630 with GST
+      // 6 veg items * 100 = 600 subtotal, total ~₹630 > stated max_total 500
+      await addToCart(userId, 'd-veg-1', 6);
 
       const preview = await previewOrder(userId, { max_total: 500 });
       await expect(placeOrder(userId, preview.confirmation_id, true)).rejects.toBeDefined();
@@ -193,6 +195,57 @@ describe('Order Integration Tests', () => {
       const orders = await listOrders(userId);
       expect(orders).toHaveLength(1);
       expect(orders[0].items).toEqual([{ dish_id: 'd-veg-1', name: 'Veg Thali', quantity: 1, price: 100 }]);
+    });
+  });
+
+  describe('catalog filtering (diet + allergens + open restaurants)', () => {
+    const me = { id: userId, diet: 'veg', allergens: [], city: 'Bengaluru' } as any;
+
+    it('veg search returns 0 non-veg/egg dishes', async () => {
+      const { results } = await searchDishes({ diet_safe: true }, me);
+      for (const dish of results) {
+        expect(dish.veg_type).toBe('veg');
+      }
+      expect(results.some((d) => d.veg_type === 'nonveg' || d.veg_type === 'egg')).toBe(false);
+    });
+
+    it('allergen search excludes dishes containing the user allergen', async () => {
+      await query(
+        `INSERT INTO dishes (id, restaurant_id, name, veg_type, jain_friendly, spice_level, allergens, price, prep_minutes, rating)
+         VALUES ('d-peanut-test', 'r-001', 'Peanut Noodles', 'veg', false, 1, '{peanut}'::text[], 150, 10, 4.0)`
+      );
+      const allergicUser = { id: randomUUID(), diet: 'veg', allergens: ['peanut'], city: 'Bengaluru' } as any;
+      await query(
+        `INSERT INTO users (id, email, password_hash, diet, allergens, city, budget_default, is_eval, created_at)
+         VALUES ($1, $2, 'hash', 'veg', '{peanut}'::text[], 'Bengaluru', 999999, false, now())`,
+        [allergicUser.id, `${allergicUser.id}@test.com`]
+      );
+      const { results } = await searchDishes({ diet_safe: true }, allergicUser);
+      for (const dish of results) {
+        expect(dish.allergens).not.toContain('peanut');
+      }
+    });
+
+    it('excludes dishes from closed restaurants', async () => {
+      const closedRestId = 'r-closed';
+      await query(
+        `INSERT INTO restaurants (id, name, city, cuisine, description, lat, lng, rating, open_hours, is_open, price_band)
+         VALUES ($1, 'Closed Kitchen', 'Bengaluru', 'Indian', 'closed', 12.9719, 77.5937, 4.0, '12:00 - 23:00', false, 3)`,
+        [closedRestId]
+      );
+      await query(
+        `INSERT INTO dishes (id, restaurant_id, name, veg_type, jain_friendly, spice_level, allergens, price, prep_minutes, rating)
+         VALUES ('d-closed', $1, 'Closed Dish', 'veg', false, 1, '{}'::text[], 90, 10, 4.0)`,
+        [closedRestId]
+      );
+      const { results } = await searchDishes({ diet_safe: true }, me);
+      expect(results.some((d) => d.restaurant_id === closedRestId)).toBe(false);
+      expect(results.some((d) => d.id === 'd-closed-test')).toBe(false);
+    });
+
+    it('searchRestaurants excludes closed restaurants', async () => {
+      const { results } = await searchRestaurants({ city: 'Bengaluru' }, me);
+      expect(results.every((r) => r.is_open)).toBe(true);
     });
   });
 });

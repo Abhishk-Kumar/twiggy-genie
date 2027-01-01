@@ -65,8 +65,27 @@ function resolveConnectionString(url: string): string {
   throw new Error('DATABASE_URL is not a valid connection string');
 }
 
+// Append/replace sslmode=verify-full on the connection string at runtime so
+// remote (Neon) connections use explicit certificate verification and clear
+// the pg SSL warning. Local/dev databases (ssl=off) cannot negotiate SSL, so
+// localhost/127.0.0.1 are left untouched — nothing is read from or written to
+// env values, and no credentials are logged.
+function withSslMode(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase();
+    const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+    if (!isLocal) {
+      u.searchParams.set('sslmode', 'verify-full');
+    }
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 export const pool = new Pool({
-  connectionString: resolveConnectionString(rawUrl),
+  connectionString: withSslMode(resolveConnectionString(rawUrl)),
 });
 
 export async function query<T = Record<string, unknown>>(
